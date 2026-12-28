@@ -261,7 +261,7 @@ bl.castShadow=true;bl.frustumCulled=false;scene.add(bl);
 /* Retarget the Mixamo death clip onto this game's simplified Mixamo-named rig. */
 let sharedDeathClip=null,sharedDeathSource=null;const deathTargets=[];
 function retargetDeathClip(source,target){
- const tracks=[],normalizeName=n=>String(n||'').split('|').pop().replace(/mixamorig:?/ig,'mixamorig').replace(/:/g,'').replace(/\\s+/g,'').toLowerCase();
+ const tracks=[],normalizeName=n=>String(n||'').split('|').pop().replace(/mixamorig:?/ig,'mixamorig').replace(/:/g,'').toLowerCase();
  const sourceBones=new Map(),targetBones=new Map();
  source.traverse(o=>{if(o.isBone)sourceBones.set(normalizeName(o.name),o)});
  target.traverse(o=>{if(o.isBone)targetBones.set(normalizeName(o.name),o)});
