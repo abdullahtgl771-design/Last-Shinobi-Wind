@@ -10,7 +10,6 @@ permissions:
 
 jobs:
   build:
-    if: ${{ hashFiles('app/src/main/assets/index.html') != '' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
