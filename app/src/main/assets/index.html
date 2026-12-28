@@ -261,7 +261,31 @@ bl.castShadow=true;bl.frustumCulled=false;scene.add(bl);
 /* shared Mixamo death clip, retargeted by matching bone names */
 let sharedDeathClip=null;const deathTargets=[];
 function bindDeath(root){if(!sharedDeathClip||root.deathAction)return;root.deathMixer=root.deathMixer||new T.AnimationMixer(root.deathTarget||root);root.deathAction=root.deathMixer.clipAction(sharedDeathClip);root.deathAction.setLoop(T.LoopOnce,1);root.deathAction.clampWhenFinished=true;if(root.isDead)root.deathAction.reset().play()}
-function updateDeathPose(root,dt){root.deathElapsed=(root.deathElapsed||0)+dt;const p=T.MathUtils.clamp(root.deathElapsed/1.05,0,1),e=p*p*(3-2*p);root.rotation.x=(root.deathSide||1)*(Math.PI*.5)*e;root.position.y=.88-.88*e+.035*Math.sin(p*Math.PI);root.deathMixer?.update(dt)}
+function updateDeathPose(root,dt){
+ root.deathElapsed=(root.deathElapsed||0)+dt;
+ const p=T.MathUtils.clamp(root.deathElapsed/1.05,0,1),e=p*p*(3-2*p),side=root.deathSide||1;
+ root.rotation.x=side*(Math.PI*.5)*e;
+ root.position.y=.88-.88*e+.035*Math.sin(p*Math.PI);
+ root.deathMixer?.update(dt);
+ const rig=root.deathTarget||root;
+ if(!root.deathPoseBones){
+  root.deathPoseBones={};
+  rig.traverse(o=>{if(o.isBone&&o.name)root.deathPoseBones[o.name]=o.quaternion.clone()});
+ }
+ const bones=root.deathPoseBones;
+ const apply=(part,x=0,y=0,z=0)=>{
+  const key=Object.keys(bones).find(n=>n.toLowerCase().includes(part.toLowerCase()));
+  if(!key)return;
+  const bone=rig.getObjectByName(key);if(!bone)return;
+  bone.quaternion.copy(bones[key]).multiply(new T.Quaternion().setFromEuler(new T.Euler(x*e,y*e,z*e,'XYZ')));
+ };
+ apply('Hips',.12,0,side*.08);
+ apply('Spine',.18,0,0);apply('Spine1',.12,0,0);apply('Head',-.12,0,0);
+ apply('LeftArm',.12,0,.85);apply('RightArm',.12,0,-.85);
+ apply('LeftForeArm',-1.05,0,0);apply('RightForeArm',-1.05,0,0);
+ apply('LeftUpLeg',.22,0,.08);apply('RightUpLeg',.22,0,-.08);
+ apply('LeftLeg',.48,0,0);apply('RightLeg',.48,0,0);
+}
 /* skinned ninja: smooth joints, about 1.75 m */
 function ninja(cloth,trim){
  const C=pbr(cloth,weave,2),A=pbr(trim,weave,3),CS=C.clone();CS.skinning=true;
