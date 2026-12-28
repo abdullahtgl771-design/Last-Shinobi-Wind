@@ -538,7 +538,7 @@ addEventListener('pointercancel',e=>{endJoystick(e);endCameraPointer(e)});
 onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight);refl.setSize(Math.max(256,innerWidth*.6|0),Math.max(256,innerHeight*.6|0))};
 
 /* enemies */
-const ENEMIES_ENABLED=false; // Preserve enemy systems for future missions; keep them hidden for now.
+const ENEMIES_ENABLED=true; // Enable existing enemy AI for combat and death-animation testing.
 const foes=Array.from({length:5},()=>ninja(0x4a161c,0x222222));
 foes.forEach(f=>f.visible=ENEMIES_ENABLED);
 foes.forEach(f=>{f.bar=new T.Sprite(new T.SpriteMaterial({color:0xff3020,fog:false,depthTest:false}));f.bar.position.y=2.05;f.add(f.bar)});
