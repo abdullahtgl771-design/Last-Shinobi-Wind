@@ -426,28 +426,8 @@ function femaleRonin(){
  root.clothUpdate=(dt,t,speed,w)=>{const wet=w===1?.24:0,snow=w===2?.15:0;root.clothMaterials.forEach((m,i)=>m.color.copy(root.clothBaseColors[i]).lerp(new T.Color(0x424955),wet).lerp(new T.Color(0xe8e9ec),snow));const sway=Math.sin(t*2.2)*(.025+Math.min(speed*.01,.075));skirt.rotation.z+=(sway-skirt.rotation.z)*Math.min(1,dt*4);cape.rotation.z+=(sway*.7-cape.rotation.z)*Math.min(1,dt*3)}
  return root;
 }
-const heroMale=new T.Group(),heroFemale=femaleRonin();let hero=heroMale;scene.add(heroMale);heroMale.rotation.order='YXZ';heroMale.position.z=14;heroMale.anim=()=>{};heroFemale.visible=false;
+const heroMale=ronin(),heroFemale=femaleRonin();let hero=heroMale;hero.position.z=14;hero.rotation.y=Math.PI;heroFemale.visible=false;
 function changeCharacter(){const p=hero.position.clone(),r=hero.rotation.y,sc=hero.scale.clone();hero.visible=false;hero=hero===heroMale?heroFemale:heroMale;hero.position.copy(p);hero.rotation.y=r;hero.scale.copy(sc);hero.visible=!firstPerson;}
-/* Load the original male player asset without changing its mesh or materials. */
-if(T.FBXLoader)new T.FBXLoader().load('models/Paladin%20WProp%20J%20Nordstrom.fbx',model=>{
- model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false}});
- const bounds=new T.Box3().setFromObject(model),height=bounds.max.y-bounds.min.y;
- if(height>0)model.scale.setScalar(1.75/height);
- model.updateMatrixWorld(true);
- const groundedBounds=new T.Box3().setFromObject(model);
- model.position.y-=groundedBounds.min.y;
- heroMale.add(model);
- const mixer=new T.AnimationMixer(model),clips=model.animations||[];
- if(clips.length){
-  const action=mixer.clipAction(clips[0]);action.setLoop(T.LoopRepeat,Infinity);action.play();
-  heroMale.anim=(dt,speed)=>{if(heroMale.isDead){updateDeathPose(heroMale,dt);return}action.timeScale=speed>.15?T.MathUtils.clamp(speed/4.2,.4,1.5):.2;mixer.update(dt)};
- }
- heroMale.deathTarget=model;
- deathTargets.push(heroMale);
- heroMale.playDeath=()=>{if(heroMale.isDead)return;heroMale.isDead=true;heroMale.deathElapsed=0;heroMale.deathStopped=false;heroMale.deathAction?.reset().play()};
- bindDeath(heroMale);
- console.info('Male player FBX loaded',clips.length,'animation clips');
-},undefined,error=>console.error('Male player FBX failed to load',error));
 
 /* wind grass */
 const gg=new T.PlaneGeometry(.08,.42,1,3);gg.translate(0,.2,0);
