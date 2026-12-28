@@ -15,10 +15,10 @@ body::after{content:'';position:fixed;inset:0;pointer-events:none;background:rad
 </style></head><body>
 <div id="hud">Loading village</div>
 <div id="joy"><div id="knob"></div></div><button id="atk">Slash</button>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="libs/three.min.js"></script>
 <div id="note" style="position:fixed;right:10px;top:110px;max-width:60%;background:var(--panel);padding:6px 10px;font-size:13px">Loading enemy models</div>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
+<script src="libs/GLTFLoader.js"></script>
+<script src="libs/SkeletonUtils.js"></script>
 <script>
 const T=THREE,R=Math.random,$=id=>document.getElementById(id);
 const ren=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
@@ -335,7 +335,7 @@ function trail(){
   g.attributes.position.needsUpdate=true;m.visible=true};
 }
 const note=$('note'),noModel=()=>note.textContent='Enemy human models could not load here. Download the file and open it in Chrome with internet on.';
-if(!T.GLTFLoader||!T.SkeletonUtils)noModel();else new T.GLTFLoader().load('https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/models/gltf/Soldier.glb',gl=>{
+if(!T.GLTFLoader||!T.SkeletonUtils)noModel();else new T.GLTFLoader().load('models/Soldier.glb',gl=>{
  foes.forEach(root=>{
   root.children.forEach(c=>{if(c!==root.bar)c.visible=false});
   const body=T.SkeletonUtils.clone(gl.scene),mats=[];body.rotation.y=Math.PI;root.add(body);
