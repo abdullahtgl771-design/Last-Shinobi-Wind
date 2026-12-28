@@ -266,7 +266,7 @@ const beams=lights.map(()=>{const m=new T.Mesh(new T.ConeGeometry(1.7,2.9,20,1,t
 const lv=new T.InstancedMesh(new T.CircleGeometry(.075,5),new T.MeshPhongMaterial({color:new T.Color(0xc4601c).convertSRGBToLinear(),emissive:0x2a0c02,side:T.DoubleSide}),140);
 const lvp=Array.from({length:140},()=>[R()*30-15,R()*7,R()*30-15,R()*6]);lv.frustumCulled=false;scene.add(lv);
 function extras(dt,t,h){
- lvp.forEach((p,i)=>{p[1]-=dt*.75;p[0]+=(Math.sin(t+p[3])*.8+.4)*dt;if(p[1]<0){p[0]=R()*30-15;p[1]=7;p[2]=R()*30-15}
+ lvp.forEach((p,i)=>{p[4]=(p[4]||0)-dt*1.15;p[1]+=p[4]*dt;p[0]+=(Math.sin(t+p[3])*.8+.4)*dt;if(p[1]<0){p[0]=R()*30-15;p[1]=7;p[2]=R()*30-15;p[4]=0}
   O.position.set(h.x+p[0],p[1],h.z+p[2]);O.rotation.set(t*2+p[3],t+p[3],p[3]);O.updateMatrix();lv.setMatrixAt(i,O.matrix)});lv.instanceMatrix.needsUpdate=true;
  beams.forEach((b,i)=>{b.position.set(lights[i].position.x,1.45,lights[i].position.z);b.material.opacity=lights[i].intensity*(weather?.035:.018)});
  mist.forEach(m=>m.visible=weather>0||hour<8.5||hour>17);
@@ -275,7 +275,8 @@ function extras(dt,t,h){
 let cine=false;const bars=[0,1].map(i=>{const b=document.createElement('div');b.style.cssText=`position:fixed;left:0;right:0;${i?'bottom':'top'}:0;height:0;background:#000;transition:height .6s;pointer-events:none`;document.body.appendChild(b);return b});
 btn('Cinema',b=>{cine=!cine;b.textContent=cine?'Play':'Cinema';bars.forEach(x=>x.style.height=cine?'9vh':'0');$('joy').style.display=$('atk').style.display=cine?'none':'';jx=jy=0});
 /* input */
-const keys={};let jx=0,jy=0,yaw=0,atk=0,hit=false,hp=100,kills=0,joyId=null,drag=null,over=0,jumpVelocity=0,dashTime=0;
+const keys={};let jx=0,jy=0,yaw=0,atk=0,hit=false,hp=100,kills=0,joyId=null,drag=null,over=0,jumpVelocity=0,dashTime=0,grounded=true,landingPulse=0;
+const playerVelocity=new T.Vector3(),dashDirection=new T.Vector3(0,0,1);
 function drawControl(id,kind){
  const ctx=$(id).querySelector('canvas').getContext('2d');ctx.clearRect(0,0,64,64);
  ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#f8ead3';ctx.fillStyle='#f8ead3';
@@ -310,8 +311,8 @@ drawControl('atk','attack');drawControl('jump','jump');drawControl('dash','dash'
 onkeydown=e=>{keys[e.code]=1;if(e.code==='Space'){e.preventDefault();slash()}};onkeyup=e=>keys[e.code]=0;
 function slash(){if(over)return;if(atk<=0){atk=1;hit=false}}
 $('atk').onpointerdown=e=>{e.preventDefault();slash()};
-$('jump').onpointerdown=e=>{e.preventDefault();if(hero.position.y<=.02)jumpVelocity=5.2};
-$('dash').onpointerdown=e=>{e.preventDefault();dashTime=.28};
+$('jump').onpointerdown=e=>{e.preventDefault();if(grounded&&!over){jumpVelocity=5.2;grounded=false}};
+$('dash').onpointerdown=e=>{e.preventDefault();if(over)return;const ix=jx+(keys.KeyD||0)-(keys.KeyA||0),iz=jy+(keys.KeyS||0)-(keys.KeyW||0),l=Math.hypot(ix,iz);if(l>.08){const a=Math.atan2(ix,iz)+yaw;dashDirection.set(Math.sin(a),0,Math.cos(a))}else dashDirection.set(Math.sin(hero.rotation.y),0,Math.cos(hero.rotation.y));dashTime=.34;playerVelocity.addScaledVector(dashDirection,3.2)};
 $('swap').onpointerdown=e=>{e.preventDefault();hero.switchKatana?.()};
 const joy=$('joy'),knob=$('knob');
 function stick(e){const r=joy.getBoundingClientRect();let x=(e.clientX-(r.left+r.width/2))/45,y=(e.clientY-(r.top+r.height/2))/45,l=Math.max(1,Math.hypot(x,y));jx=x/l;jy=y/l;knob.style.transform=`translate(${jx*33}px,${jy*33}px)`}
@@ -365,11 +366,11 @@ function bleed(p,dx,dz,n){for(let i=0;i<n;i++){const m=new T.Mesh(dropG,dropM);m
 function gore(dt){for(let i=drops.length;i--;){const m=drops[i];m.v.y-=11*dt;m.position.addScaledVector(m.v,dt);
   if(m.position.y<.04){scene.remove(m);drops.splice(i,1);if(i%3==0){const q=new T.Mesh(new T.CircleGeometry(.05+R()*.11,9),stainM);q.rotation.x=-Math.PI/2;q.position.set(m.position.x,.035,m.position.z);scene.add(q);stains.push(q);if(stains.length>90){const o=stains.shift();scene.remove(o);o.geometry.dispose()}}}}}
 function nearestEnemy(maxDistance=5.8){let best=null,bestDistance=maxDistance;for(const f of foes){if(f.die>0)continue;const d=hero.position.distanceTo(f.position);if(d<bestDistance){best=f;bestDistance=d}}return best}
-function spawn(f){f.position.set(R()*6-3,0,T.MathUtils.clamp(hero.position.z+(hero.position.z>0?-1:1)*(18+R()*14),-115,115));f.atk=0;f.cool=1;f.hp=3;f.die=0;f.stun=0;f.rotation.x=0;f.flash(0);if(f.bar)f.bar.scale.set(.6,.06,1)}
-function reset(){hp=100;kills=0;over=0;hero.position.set(0,0,14);foes.forEach(spawn);$('death').classList.remove('show')}
+function spawn(f){f.position.set(R()*6-3,0,T.MathUtils.clamp(hero.position.z+(hero.position.z>0?-1:1)*(18+R()*14),-115,115));f.atk=0;f.cool=1;f.hp=3;f.die=0;f.stun=0;f.rotation.set(0,f.rotation.y,0);f.knockback||(f.knockback=new T.Vector3());f.knockback.set(0,0,0);f.ragdollAngular||(f.ragdollAngular=new T.Vector3());f.ragdollAngular.set(0,0,0);f.flash(0);if(f.bar)f.bar.scale.set(.6,.06,1)}
+function reset(){hp=100;kills=0;over=0;hero.position.set(0,0,14);hero.scale.set(1,1,1);playerVelocity.set(0,0,0);jumpVelocity=0;grounded=true;landingPulse=0;dashTime=0;foes.forEach(spawn);$('death').classList.remove('show')}
 $('respawn').onclick=e=>{e.preventDefault();reset()};reset();
-function move(o,dx,dz){const p=o.position,free=(x,z)=>Math.abs(x)<115&&Math.abs(z)<120&&!walls.some(w=>x>w[0]&&x<w[1]&&z>w[2]&&z<w[3]);
- if(free(p.x+dx,p.z))p.x+=dx;if(free(p.x,p.z+dz))p.z+=dz}
+function move(o,dx,dz,r=.32){const p=o.position,free=(x,z)=>Math.abs(x)<115-r&&Math.abs(z)<120-r&&!walls.some(w=>x>w[0]-r&&x<w[1]+r&&z>w[2]-r&&z<w[3]+r);
+ const mx=free(p.x+dx,p.z);if(mx)p.x+=dx;const mz=free(p.x,p.z+dz);if(mz)p.z+=dz;return {x:mx,z:mz}}
 const turn=(o,a,dt)=>{o.rotation.y+=Math.atan2(Math.sin(a-o.rotation.y),Math.cos(a-o.rotation.y))*Math.min(1,dt*10)};
 
 const clock=new T.Clock(),look=new T.Vector3(),want=new T.Vector3();cam.position.set(14,9,30);
@@ -379,29 +380,38 @@ ren.setAnimationLoop(()=>{
  if(over)m=0;
  const h=hero.position;
  if(dashTime>0)dashTime=Math.max(0,dashTime-dt);
- if(h.y>0||jumpVelocity>0){jumpVelocity-=13*dt;h.y+=jumpVelocity*dt;if(h.y<0){h.y=0;jumpVelocity=0}}
+ const wasGrounded=grounded;
+ if(!grounded||jumpVelocity>0){jumpVelocity-=13*dt;h.y+=jumpVelocity*dt;if(h.y<=0){h.y=0;jumpVelocity=0;grounded=true;if(!wasGrounded){landingPulse=.22;shake=Math.max(shake,.08)}}}
  const moveSpeed=dashTime>0?8.5:4.2;
- if(m>.1){const a=Math.atan2(ix,iz)+yaw;turn(hero,a,dt);move(hero,Math.sin(a)*moveSpeed*m*dt,Math.cos(a)*moveSpeed*m*dt)}
- hero.anim(dt,m>.1?moveSpeed*m:0,atk);
+ let targetX=0,targetZ=0;
+ if(dashTime>0){targetX=dashDirection.x*moveSpeed;targetZ=dashDirection.z*moveSpeed;turn(hero,Math.atan2(dashDirection.x,dashDirection.z),dt)}
+ else if(m>.06){const a=Math.atan2(ix,iz)+yaw;targetX=Math.sin(a)*moveSpeed*m;targetZ=Math.cos(a)*moveSpeed*m;turn(hero,a,dt)}
+ const accel=grounded?(m>.06||dashTime>0?18:11):5.2,blend=1-Math.exp(-accel*dt);
+ playerVelocity.x+=(targetX-playerVelocity.x)*blend;playerVelocity.z+=(targetZ-playerVelocity.z)*blend;
+ const moved=move(hero,playerVelocity.x*dt,playerVelocity.z*dt,.46);if(!moved.x)playerVelocity.x=0;if(!moved.z)playerVelocity.z=0;
+ landingPulse=Math.max(0,landingPulse-dt);const squash=landingPulse>0?Math.sin((landingPulse/.22)*Math.PI)*.055:0;hero.scale.set(1+squash,1-squash,1+squash);
+ hero.anim(dt,Math.hypot(playerVelocity.x,playerVelocity.z),atk);
  foes.forEach(f=>{const dx=h.x-f.position.x,dz=h.z-f.position.z,l=Math.hypot(dx,dz)||1,a=Math.atan2(dx,dz);let v=0;
   f.stun-=dt;f.flash(Math.max(0,f.stun)*1.6);
-  if(f.die>0){f.die+=dt;f.rotation.x=-Math.min(1.5,f.die*f.die*7);f.anim(dt,0,0);if(f.die>1.4)spawn(f);return}
+  if(f.die>0){f.die+=dt;f.rotation.x+=f.ragdollAngular.x*dt;f.rotation.z+=f.ragdollAngular.z*dt;f.ragdollAngular.multiplyScalar(Math.exp(-4.2*dt));f.rotation.x=T.MathUtils.clamp(f.rotation.x,-1.45,1.45);f.rotation.z=T.MathUtils.clamp(f.rotation.z,-.9,.9);f.anim(dt,0,0);if(f.die>1.5)spawn(f);return}
+  if(f.knockback){move(f,f.knockback.x*dt,f.knockback.z*dt,.34);f.knockback.multiplyScalar(Math.exp(-5.5*dt))}
   if(!over){turn(f,a,dt);
-   if(f.stun>0)move(f,-dx/l*2.2*dt,-dz/l*2.2*dt);
-   else if(l>1.3){v=1.8;move(f,dx/l*v*dt,dz/l*v*dt)}
-   else if((f.cool-=dt)<0){f.atk=1;f.cool=1.35;hp=Math.max(0,hp-10);bleed(h,dx/l,dz/l,10);if(hp<=0){hp=0;over=1}}
-   if(atk>0&&atk<.6&&!hit&&l<2.2&&Math.cos(a+Math.PI-hero.rotation.y)>.3){f.hp--;f.stun=.3;f.atk=0;f.cool=.9;bleed(f.position,-dx/l,-dz/l,f.hp?18:45);f.bar.scale.x=.2*f.hp;if(!f.hp){kills++;f.die=.01}}}
+   if(f.stun>0)move(f,-dx/l*2.2*dt,-dz/l*2.2*dt,.34);
+   else if(l>1.3){v=1.8;move(f,dx/l*v*dt,dz/l*v*dt,.34)}
+   else if((f.cool-=dt)<0){f.atk=1;f.cool=1.35;hp=Math.max(0,hp-10);playerVelocity.x+=dx/l*3.1;playerVelocity.z+=dz/l*3.1;jumpVelocity=Math.max(jumpVelocity,1.25);grounded=false;shake=Math.max(shake,.1);bleed(h,dx/l,dz/l,10);if(hp<=0){hp=0;over=1}}
+   if(atk>0&&atk<.6&&!hit&&l<2.2&&Math.cos(a+Math.PI-hero.rotation.y)>.3){f.hp--;f.stun=.42;f.atk=0;f.cool=.9;f.knockback.set(-dx/l*4.2,0,-dz/l*4.2);bleed(f.position,-dx/l,-dz/l,f.hp?18:45);f.bar.scale.x=.2*f.hp;if(!f.hp){kills++;f.die=.01;f.ragdollAngular.set(2.6,0,(R()-.5)*2.8)}}}
   f.anim(dt,v,f.atk);f.atk-=dt*2.5});
+ foes.forEach(f=>{if(f.die>0)return;const dxp=h.x-f.position.x,dzp=h.z-f.position.z,d=Math.hypot(dxp,dzp);if(d>0&&d<.78){const push=(.78-d)*.55;const sep=move(hero,dxp/d*push,dzp/d*push,.46);if(sep.x)playerVelocity.x+=dxp/d*push*5;if(sep.z)playerVelocity.z+=dzp/d*push*5}});
  gore(dt);
  if(atk>0){if(atk<.6)hit=true;atk-=dt*2.4}
  $('hud').textContent=over?`Defeated. ${kills} shadows slain.`:`Health ${hp}   Shadows slain ${kills}   ${clockText()}`;$('death').classList.toggle('show',!!over);
  env(dt,t,h);
  const horizontalDistance=cameraDistance*Math.cos(cameraPitch);
- want.set(h.x+Math.sin(yaw)*horizontalDistance,1.35+cameraDistance*Math.sin(cameraPitch),h.z+Math.cos(yaw)*horizontalDistance);
+ want.set(h.x+Math.sin(yaw)*horizontalDistance,1.35+cameraDistance*Math.sin(cameraPitch)+h.y*.22,h.z+Math.cos(yaw)*horizontalDistance);
  extras(dt,t,h);if(cine){const a=t*.15;want.set(h.x+Math.sin(a)*6.5,1.3+Math.sin(t*.23)*.6+.6,h.z+Math.cos(a)*6.5)}
  cam.fov+=((cine?34:48)-cam.fov)*Math.min(1,dt*3);cam.updateProjectionMatrix();
  cam.position.lerp(want,1-Math.exp(-dt*(t<3?1.3:5)));
- look.set(h.x,1.35,h.z);shake=Math.max(0,shake-dt*.5);cam.position.x+=(R()-.5)*shake;cam.position.y+=(R()-.5)*shake;
+ look.set(h.x,1.35+h.y*.16,h.z);shake=Math.max(0,shake-dt*.5);if(dashTime>0)shake=Math.max(shake,.018);cam.position.x+=(R()-.5)*shake;cam.position.y+=(R()-.5)*shake;
  cam.lookAt(look);
  reflect();ren.render(scene,cam);
 });
