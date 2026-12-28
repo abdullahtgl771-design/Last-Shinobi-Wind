@@ -261,13 +261,16 @@ bl.castShadow=true;bl.frustumCulled=false;scene.add(bl);
 /* Retarget the Mixamo death clip onto this game's simplified Mixamo-named rig. */
 let sharedDeathClip=null,sharedDeathSource=null;const deathTargets=[];
 function retargetDeathClip(source,target){
- const tracks=[];
+ const tracks=[],normalizeName=n=>String(n||'').split('|').pop().replace(/mixamorig:?/ig,'mixamorig').replace(/:/g,'').replace(/\\s+/g,'').toLowerCase();
+ const sourceBones=new Map(),targetBones=new Map();
+ source.traverse(o=>{if(o.isBone)sourceBones.set(normalizeName(o.name),o)});
+ target.traverse(o=>{if(o.isBone)targetBones.set(normalizeName(o.name),o)});
  source.updateMatrixWorld(true);target.updateMatrixWorld(true);
  for(const track of sharedDeathClip.tracks){
   const dot=track.name.lastIndexOf('.');if(dot<1)continue;
-  const sourceName=track.name.slice(0,dot).replace(/mixamorig:/g,'mixamorig').replace(/:/g,'');
-  const property=track.name.slice(dot+1),src=source.getObjectByName(sourceName),dst=target.getObjectByName(sourceName);
-  if(!src?.isBone||!dst?.isBone)continue;
+  const key=normalizeName(track.name.slice(0,dot)),property=track.name.slice(dot+1);
+  const src=sourceBones.get(key),dst=targetBones.get(key);
+  if(!src||!dst)continue;
   if(property==='quaternion'){
    const sourceRest=src.quaternion.clone(),targetRest=dst.quaternion.clone(),values=Float32Array.from(track.values);
    const animated=new T.Quaternion(),delta=new T.Quaternion();
@@ -277,7 +280,7 @@ function retargetDeathClip(source,target){
     targetRest.clone().multiply(delta).toArray(values,i);
    }
    tracks.push(new T.QuaternionKeyframeTrack(dst.name+'.quaternion',track.times,values));
-  }else if(property==='position'&&/hips$/i.test(sourceName)){
+  }else if(property==='position'&&/hips$/i.test(key)){
    const sourceStart=new T.Vector3().fromArray(track.values,0),targetRest=dst.position.clone(),values=Float32Array.from(track.values);
    for(let i=0;i<values.length;i+=3){
     const animated=new T.Vector3().fromArray(track.values,i);
@@ -286,6 +289,7 @@ function retargetDeathClip(source,target){
    tracks.push(new T.VectorKeyframeTrack(dst.name+'.position',track.times,values));
   }
  }
+ console.info('Death animation mapped tracks:',tracks.length,'of',sharedDeathClip.tracks.length);
  return new T.AnimationClip(sharedDeathClip.name,sharedDeathClip.duration,tracks);
 }
 function bindDeath(root){
@@ -339,7 +343,7 @@ function ninja(cloth,trim){
  box(.04,.05,.8,eye,-.17,.1,-.16,hips).rotation.x=.45;
  scene.add(root);root.rotation.order='YXZ';deathTargets.push(root);root.playDeath=()=>{if(root.isDead)return;root.isDead=true;root.deathElapsed=0;root.deathSide=Math.random()<.5?-1:1;root.deathStopped=false;if(root.deathAction){root.deathAction.reset();root.deathAction.play()}};bindDeath(root);
  let ph=0,k=0;
- root.anim=(dt,speed,atk)=>{if(root.isDead){updateDeathPose(root,dt);return}k+=(Math.min(speed/3,1)-k)*Math.min(1,dt*8);ph+=dt*(speed>0?2.2+speed*1.7:0);const s=Math.sin(ph),c=Math.cos(ph),t=U.time.value,br=Math.sin(t*2)*(1-k);
+ root.anim=(dt,speed,atk)=>{if(root.isDead){if(root.deathAction){updateDeathPose(root,dt)}else{root.deathElapsed=(root.deathElapsed||0)+dt;const e=T.MathUtils.smoothstep(root.deathElapsed,0,.78),side=root.deathSide||1;hips.rotation.x=.22*e;hips.rotation.z=side*.42*e;spine.rotation.x=.92*e;spine.rotation.z=side*.5*e;head.rotation.x=-.28*e;aL[0].rotation.x=-.8*e;aR[0].rotation.x=-.8*e;lL[0].rotation.x=.32*e;lR[0].rotation.x=-.22*e;root.rotation.z=side*.38*e}return}k+=(Math.min(speed/3,1)-k)*Math.min(1,dt*8);ph+=dt*(speed>0?2.2+speed*1.7:0);const s=Math.sin(ph),c=Math.cos(ph),t=U.time.value,br=Math.sin(t*2)*(1-k);
   [[lL,s,c],[lR,-s,-c]].forEach(([g,a,b])=>{const hipR=-a*.65*k,knee=(Math.max(0,b)*1.25+.12)*k+.04;g[0].rotation.x=hipR-knee*.35;g[1].rotation.x=knee;g[2].rotation.x=-(hipR+knee*.65)*.8});
   hips.position.y=.945-Math.abs(s)*.055*k+br*.006;hips.rotation.set(0,s*.13*k,c*.045*k);
   spine.rotation.set(.04+k*.14+br*.015,atk>0?(atk-.5)*1.7:-s*.24*k,-c*.04*k);head.rotation.set(-k*.1,atk>0?-(atk-.5)*.8:s*.1*k,0);
@@ -466,7 +470,7 @@ new T.FBXLoader().load('models/Paladin%20WProp%20J%20Nordstrom.fbx',model=>{
  deathTargets.push(heroMale);
  bindDeath(heroMale);
  console.info('Original male player FBX loaded; animation clips:',clips.length);
-},undefined,error=>console.error('Male player FBX failed to load:',error));
+},undefined,error=>{console.error('Male player FBX failed to load:',error);const n=$('note');if(n){n.textContent='Male character load failed: '+(error?.message||'FBX error');n.style.display='block'}});
 
 /* wind grass */
 const gg=new T.PlaneGeometry(.08,.42,1,3);gg.translate(0,.2,0);
@@ -711,31 +715,6 @@ function trail(){
   for(let i=0;i<n;i++){const q=hist[Math.min(i,hist.length-1)];q[0].toArray(pos,i*6);q[1].toArray(pos,i*6+3)}
   g.attributes.position.needsUpdate=true;m.visible=true};
 }
-const note=$('note'),noModel=()=>note.textContent='Enemy human models could not load here. Download the file and open it in Chrome with internet on.';
-if(!T.GLTFLoader||!T.SkeletonUtils)noModel();else new T.GLTFLoader().load('models/Soldier.glb',gl=>{
- foes.forEach(root=>{
-  root.children.forEach(c=>{if(c!==root.bar)c.visible=false});
-  const body=T.SkeletonUtils.clone(gl.scene),mats=[];body.rotation.y=Math.PI;root.add(body);
-  body.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true;o.frustumCulled=false;o.material=o.material.clone();o.material.color.copy(lin(root===hero?0x7884b0:0x8a4444));mats.push(o.material)}});
-  const mix=new T.AnimationMixer(body),act={};root.deathTarget=body;root.deathMixer=mix;bindDeath(root);
-  for(const n of['Idle','Walk','Run']){act[n]=mix.clipAction(T.AnimationClip.findByName(gl.animations,n));act[n].play()}
-  const hand=body.getObjectByName('mixamorigRightHand'),arm=body.getObjectByName('mixamorigRightArm'),spine=body.getObjectByName('mixamorigSpine1');
-  const sw=katana(),tr=trail(),q=new T.Quaternion(),pq=new T.Quaternion(),ax=new T.Vector3(),up=new T.Vector3(0,1,0);
-  const bend=(bone,axis,ang)=>{bone.parent.getWorldQuaternion(pq);q.setFromAxisAngle(axis,ang);bone.quaternion.premultiply(pq.clone().invert().multiply(q).multiply(pq))};
-  let v=0;sw.rotation.order='YXZ';
-  root.anim=(dt,speed,atk)=>{if(root.isDead){if(!root.deathStopped){Object.values(act).forEach(a=>a.stop());root.deathStopped=true}updateDeathPose(root,dt);return}v+=(speed-v)*Math.min(1,dt*8);
-   const run=T.MathUtils.clamp((v-1.8)/2,0,1),walk=T.MathUtils.clamp(v/1.4,0,1)*(1-run);
-   act.Run.weight=run;act.Walk.weight=walk;act.Idle.weight=Math.max(0,1-run-walk);mix.update(dt);
-   let pitch=.55;root.updateMatrixWorld(true);
-   if(atk>0){const t=1-atk,e=t*t*(3-2*t),ry=root.rotation.y;pitch=-2.3+e*3.4;
-    bend(spine,up,(e-.5)*1.3);root.updateMatrixWorld(true);
-    bend(arm,ax.set(Math.cos(ry),0,-Math.sin(ry)),-2.3+e*2);root.updateMatrixWorld(true)}
-   hand.getWorldPosition(sw.position);
-   sw.rotation.set(pitch+root.rotation.x,root.rotation.y+(atk>0?(atk-.5)*1.4:0),0);
-   tr(atk>0&&atk<.85,sw)};
-  root.flash=x=>mats.forEach(m=>m.emissive.setRGB(x,x*.1,x*.1));
- });
- note.remove();
-},undefined,noModel);
+const note=$('note');note.textContent='Loading character and animation assets';
 if(T.FBXLoader)new T.FBXLoader().load('models/Dying.fbx',fbx=>{sharedDeathSource=fbx;sharedDeathClip=fbx.animations&&fbx.animations[0];if(!sharedDeathClip){note.textContent='Dying.fbx loaded but contains no animation clip.';return}deathTargets.forEach(bindDeath);note.textContent='Death animation ready';setTimeout(()=>note.remove(),1800)},undefined,err=>{note.textContent='Death animation could not load: '+(err?.message||'FBX error')});
 </script></body></html>
