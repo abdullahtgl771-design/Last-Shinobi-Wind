@@ -49,8 +49,7 @@ ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;document.body.p
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(48,innerWidth/innerHeight,.1,400);
 scene.fog=new T.FogExp2(0x2a2638,.022);
 const U={time:{value:0}};
-/* mobile-safe materials: Phong instead of the PBR shader */
-T.MeshStandardMaterial=function({roughness,metalness,roughnessMap,envMapIntensity,...o}){return new T.MeshPhongMaterial({...o,specular:metalness?0x888888:0x151515,shininess:metalness?60:12})};
+/* Native MeshStandardMaterial: procedural albedo, normal and roughness maps now use real PBR shading. */
 
 /* sky + image based light */
 const sk={top:{value:new T.Color()},hor:{value:new T.Color()},sd:{value:new T.Vector3(0,1,0)},sc:{value:new T.Color()},night:{value:0}};
@@ -122,7 +121,7 @@ for(const z of[-30,100]){for(const a of[-3.4,3.4])cyl(.24,.3,5.4,red,a,2.7,z,wor
 const glowC=document.createElement('canvas');glowC.width=glowC.height=64;{const g=glowC.getContext('2d'),q=g.createRadialGradient(32,32,0,32,32,32);q.addColorStop(0,'#fff');q.addColorStop(1,'#0000');g.fillStyle=q;g.fillRect(0,0,64,64)}
 const glowT=new T.CanvasTexture(glowC);
 function sprite(color,op,sz,x,y,z){const m=new T.Sprite(new T.SpriteMaterial({map:glowT,color,opacity:op,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));m.scale.set(sz,sz,1);m.position.set(x,y,z);scene.add(m);return m}
-const lampPos=[],halo=[];for(let z=-114,i=0;z<=114;z+=12,i++){const x=i%2?4.6:-4.6;box(.14,2.8,.14,M.wood,x,1.4,z,world);mesh(new T.SphereGeometry(.28,10,8),lamp,x,2.9,z,world);lampPos.push(new T.Vector3(x,2.9,z));halo.push(sprite(0xff7a28,.45,3,x,2.9,z))}
+const lampPos=[],halo=[],bloomHalo=[];for(let z=-114,i=0;z<=114;z+=12,i++){const x=i%2?4.6:-4.6;box(.14,2.8,.14,M.wood,x,1.4,z,world);mesh(new T.SphereGeometry(.28,10,8),lamp,x,2.9,z,world);lampPos.push(new T.Vector3(x,2.9,z));halo.push(sprite(0xff7a28,.45,3,x,2.9,z));bloomHalo.push(sprite(0xffa45b,.12,7,x,2.9,z))}
 const lights=[0,1,2,3,4,5].map(()=>{const l=new T.PointLight(0xff8a3a,0,14,2);scene.add(l);return l});
 const mist=[];for(let i=0;i<30;i++)mist.push(sprite(0x6a6488,.06,9+R()*8,R()*60-30,.8+R(),R()*60-30));
 /* sakura */
@@ -131,6 +130,11 @@ for(let n=0;n<400&&trees.length<70;n++){const x=(rnd()<.5?-1:1)*(5.8+rnd()*(n%2?
  if(walls.some(w=>x>w[0]-2&&x<w[1]+2&&z>w[2]-2&&z<w[3]+2)||ROADS.some(q=>Math.abs(q-z)<6))continue;trees.push([x,z]);
  cyl(.16,.34,3,trunk,x,1.5,z,world,7);for(let b=0;b<4;b++){const a=b*1.6+rnd(),c=cyl(.05,.13,2.2,trunk,x+Math.cos(a)*.7,3.5,z+Math.sin(a)*.7,world,5);c.rotation.set(Math.sin(a)*.7,0,-Math.cos(a)*.7)}
  walls.push([x-.35,x+.35,z-.35,z+.35])}
+/* Procedural instancing: Sakura crowns share one geometry/material and render in one draw call. */
+const sakuraCrownMat=new T.MeshPhongMaterial({color:0xe99bb5,emissive:0x32101d,emissiveIntensity:.24,shininess:18});
+const sakuraCrowns=new T.InstancedMesh(new T.SphereGeometry(.78,9,7),sakuraCrownMat,trees.length*5),crownDummy=new T.Object3D();
+for(let i=0;i<trees.length;i++){const [x,z]=trees[i];for(let k=0;k<5;k++){const a=k*Math.PI*2/5+i*.37;crownDummy.position.set(x+Math.cos(a)*.72,4.15+(k%2)*.22,z+Math.sin(a)*.72);crownDummy.scale.set(.9+(k%3)*.12,.72+(k%2)*.1,.9+(k%3)*.12);crownDummy.rotation.set(0,a,0);crownDummy.updateMatrix();sakuraCrowns.setMatrixAt(i*5+k,crownDummy.matrix)}}
+sakuraCrowns.instanceMatrix.needsUpdate=true;sakuraCrowns.castShadow=false;sakuraCrowns.receiveShadow=false;scene.add(sakuraCrowns);
 
 /* old Japanese market stalls, vegetable farm and fishing pond */
 const stallCloth=new T.MeshPhongMaterial({color:0x9a3027}),stallCream=new T.MeshPhongMaterial({color:0xd7c49a}),cropGreen=new T.MeshPhongMaterial({color:0x668b3d}),waterBlue=new T.MeshPhongMaterial({color:0x315c70,transparent:true,opacity:.78});
@@ -154,7 +158,7 @@ for(let row=0;row<5;row++){const z=farmZ-5+row*2.5;box(1.05,.09,17,thatch,farmX,
  for(const side of[-1,1]){const leaf=mesh(new T.ConeGeometry(.12,.55,5),cropGreen,x+side*.12,.42,zz,world);leaf.rotation.z=side*.65}}}
 box(1.1,.28,2.2,stone,farmX+8,.2,farmZ+4,world);box(.8,.12,1.8,waterBlue,farmX+8,.36,farmZ+4,world);
 const pondSite=plotClear(42,88,7,6)?[42,88]:[-42,88],pondX=pondSite[0],pondZ=pondSite[1];
-const pond=mesh(new T.CircleGeometry(5.8,32),waterBlue,pondX,.04,pondZ,world);pond.rotation.x=-Math.PI/2;pond.scale.set(1.35,.8,1);
+const pondMat=waterBlue.clone();pondMat.color.setHex(0x7895a6);pondMat.shininess=95;const pond=mesh(new T.CircleGeometry(5.8,32),pondMat,pondX,.04,pondZ,world);pond.rotation.x=-Math.PI/2;pond.scale.set(1.35,.8,1);
 for(let i=0;i<18;i++){const a=i/18*Math.PI*2;cyl(.16,.2,.35,stone,pondX+Math.cos(a)*7.2,.17,pondZ+Math.sin(a)*5.7,world,7)}
 
 /* merge static meshes per material */
@@ -381,8 +385,9 @@ function env(dt,t,h){
  moon.visible=night>.18;moonLight.intensity+=(night*.22-moonLight.intensity)*(1-Math.exp(-dt*.5));
  hemi.intensity+=( (L(5)+(cloud?.1:0))*(1-night*.55)-hemi.intensity)*(1-Math.exp(-dt*.55));hemi.color.copy(sk.hor.value).lerp(ca.setHex(0xffffff),.45);
  scene.fog.color.copy(sk.hor.value);scene.fog.density=[.006,.019,.022,.034][weather];
+ const gradeTarget=(.88+L(4)*.1)*((weather===1||weather===2)?.92:1);ren.toneMappingExposure+=(gradeTarget-ren.toneMappingExposure)*(1-Math.exp(-dt*.7));
  U.snow.value+=((weather==2?1:0)-U.snow.value)*Math.min(1,dt*.5);
- const glow=Math.max(night,cloud*.35);paper.emissiveIntensity=glow;lamp.emissiveIntensity=.2+glow*1.6;halo.forEach(x=>x.material.opacity=glow*.45);
+ const glow=Math.max(night,cloud*.35);paper.emissiveIntensity=glow;lamp.emissiveIntensity=.2+glow*1.6;halo.forEach(x=>x.material.opacity=glow*.45);bloomHalo.forEach(x=>x.material.opacity=glow*.14);
  const near=lampPos.slice().sort((p,q)=>p.distanceToSquared(h)-q.distanceToSquared(h));lights.forEach((l,n)=>{l.position.copy(near[n]);l.intensity=glow*(1.7+Math.sin(t*9+n*2)*.12)});
  sky.position.copy(h);rain.visible=weather===1;snow.visible=weather===2;rain.position.set(h.x,0,h.z);snow.position.copy(rain.position);
  mist.forEach(m=>{m.visible=weather>0;m.position.x+=dt*.3;if(m.position.x>h.x+30)m.position.x-=60;if(Math.abs(m.position.z-h.z)>30)m.position.z=h.z+R()*60-30});
@@ -394,6 +399,7 @@ function env(dt,t,h){
 const clip=new T.Plane(new T.Vector3(0,1,0),1000);ren.clippingPlanes=[clip];
 const refl=new T.WebGLRenderTarget(innerWidth*.6|0,innerHeight*.6|0);refl.texture.encoding=T.sRGBEncoding;
 const mc=new T.PerspectiveCamera(),RU={wet:{value:0},refl:{value:refl.texture},res:{value:new T.Vector2()},time:U.time};
+pondMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,RU);sh.fragmentShader='uniform sampler2D refl;uniform vec2 res;uniform float wet;\\n'+sh.fragmentShader.replace('#include <dithering_fragment>','#include <dithering_fragment>\\nvec2 ruv=gl_FragCoord.xy/max(res,vec2(1.));ruv.y=1.-ruv.y;gl_FragColor.rgb=mix(gl_FragColor.rgb,texture2D(refl,ruv).rgb,wet*.34);')};
 const roadSnow=M.road.onBeforeCompile;
 M.road.onBeforeCompile=sh=>{roadSnow(sh);Object.assign(sh.uniforms,RU);
  sh.vertexShader='varying vec3 vWP;\n'+sh.vertexShader.replace('#include <fog_vertex>','#include <fog_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;');
@@ -492,7 +498,7 @@ const endCameraPointer=e=>{
 };
 addEventListener('pointerup',e=>{endJoystick(e);endCameraPointer(e)});
 addEventListener('pointercancel',e=>{endJoystick(e);endCameraPointer(e)});
-onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)};
+onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight);refl.setSize(Math.max(256,innerWidth*.6|0),Math.max(256,innerHeight*.6|0))};
 
 /* enemies */
 const ENEMIES_ENABLED=false; // Preserve enemy systems for future missions; keep them hidden for now.
