@@ -426,8 +426,47 @@ function femaleRonin(){
  root.clothUpdate=(dt,t,speed,w)=>{const wet=w===1?.24:0,snow=w===2?.15:0;root.clothMaterials.forEach((m,i)=>m.color.copy(root.clothBaseColors[i]).lerp(new T.Color(0x424955),wet).lerp(new T.Color(0xe8e9ec),snow));const sway=Math.sin(t*2.2)*(.025+Math.min(speed*.01,.075));skirt.rotation.z+=(sway-skirt.rotation.z)*Math.min(1,dt*4);cape.rotation.z+=(sway*.7-cape.rotation.z)*Math.min(1,dt*3)}
  return root;
 }
-const heroMale=ronin(),heroFemale=femaleRonin();let hero=heroMale;hero.position.z=14;hero.rotation.y=Math.PI;heroFemale.visible=false;
+/* Male player: load the user's original FBX as-is; only normalize its world scale and ground offset. */
+const heroMale=new T.Group(),heroFemale=femaleRonin();let hero=heroMale;
+scene.add(heroMale);heroMale.position.z=14;heroMale.rotation.y=Math.PI;heroMale.visible=true;
+heroMale.anim=()=>{};
+heroFemale.visible=false;
 function changeCharacter(){const p=hero.position.clone(),r=hero.rotation.y,sc=hero.scale.clone();hero.visible=false;hero=hero===heroMale?heroFemale:heroMale;hero.position.copy(p);hero.rotation.y=r;hero.scale.copy(sc);hero.visible=!firstPerson;}
+new T.FBXLoader().load('models/Paladin%20WProp%20J%20Nordstrom.fbx',model=>{
+ model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false}});
+ const bounds=new T.Box3().setFromObject(model),height=bounds.max.y-bounds.min.y;
+ if(height>0)model.scale.setScalar(1.75/height);
+ model.updateMatrixWorld(true);
+ const groundedBounds=new T.Box3().setFromObject(model);
+ model.position.y-=groundedBounds.min.y;
+ heroMale.add(model);
+ heroMale.deathTarget=model;
+ const clips=model.animations||[];
+ let locomotionMixer=null,locomotionAction=null;
+ if(clips.length){
+  locomotionMixer=new T.AnimationMixer(model);
+  locomotionAction=locomotionMixer.clipAction(clips[0]);
+  locomotionAction.setLoop(T.LoopRepeat,Infinity);
+  locomotionAction.play();
+  heroMale.anim=(dt,speed)=>{
+   if(heroMale.isDead){updateDeathPose(heroMale,dt);return}
+   if(!locomotionAction.isRunning())locomotionAction.play();
+   locomotionAction.timeScale=speed>.15?1:.65;
+   locomotionMixer.update(dt);
+  };
+ }else{
+  heroMale.anim=(dt)=>{if(heroMale.isDead)updateDeathPose(heroMale,dt)};
+ }
+ heroMale.playDeath=()=>{
+  if(heroMale.isDead)return;
+  heroMale.isDead=true;heroMale.deathElapsed=0;heroMale.deathStopped=false;
+  locomotionMixer?.stopAllAction();
+  if(heroMale.deathAction)heroMale.deathAction.reset().play();
+ };
+ deathTargets.push(heroMale);
+ bindDeath(heroMale);
+ console.info('Original male player FBX loaded; animation clips:',clips.length);
+},undefined,error=>console.error('Male player FBX failed to load:',error));
 
 /* wind grass */
 const gg=new T.PlaneGeometry(.08,.42,1,3);gg.translate(0,.2,0);
