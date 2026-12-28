@@ -289,10 +289,13 @@ function retargetDeathClip(source,target){
  return new T.AnimationClip(sharedDeathClip.name,sharedDeathClip.duration,tracks);
 }
 function bindDeath(root){
- if(!sharedDeathClip||root.deathAction)return;
- const target=root.deathTarget||root,clip=retargetDeathClip(sharedDeathSource,target);
+ if(!sharedDeathClip||!sharedDeathSource)return;
+ const target=root.deathTarget||root;
+ if(root.deathBoundTarget===target&&root.deathAction)return;
+ root.deathAction?.stop();root.deathMixer?.stopAllAction();
+ const clip=retargetDeathClip(sharedDeathSource,target);
  if(!clip.tracks.length){console.warn('Death clip has no matching bones for',root);return}
- root.deathMixer=new T.AnimationMixer(target);
+ root.deathMixer=new T.AnimationMixer(target);root.deathBoundTarget=target;
  root.deathAction=root.deathMixer.clipAction(clip);
  root.deathAction.setLoop(T.LoopOnce,1);root.deathAction.clampWhenFinished=true;
  if(root.isDead)root.deathAction.reset().play();
