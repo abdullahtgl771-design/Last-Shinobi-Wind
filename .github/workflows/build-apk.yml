@@ -37,6 +37,18 @@ jobs:
           curl -fL https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js -o app/src/main/assets/libs/SkeletonUtils.js
           curl -fL https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/models/gltf/Soldier.glb -o app/src/main/assets/models/Soldier.glb
           test -s app/src/main/assets/index.html
+      - name: Validate game JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path('app/src/main/assets/index.html').read_text()
+          scripts = re.findall(r'<script\\b[^>]*>(.*?)</script>', html, re.S)
+          if not scripts or not scripts[-1].strip():
+              raise SystemExit('Game script not found')
+          Path('/tmp/last-shinobi-game.js').write_text(scripts[-1])
+          PY
+          node --check /tmp/last-shinobi-game.js
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload APK
