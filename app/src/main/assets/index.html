@@ -483,7 +483,7 @@ addEventListener('pointermove',e=>{
   pinchDistance=gap;
  }else{
   yaw-=dx*.009;
-  cameraPitch=clamp(cameraPitch+dy*.0075,-.35,1.52);
+  cameraPitch=clamp(cameraPitch+dy*.0075,-1.15,1.52);
  }
 });
 const endCameraPointer=e=>{
@@ -548,7 +548,7 @@ ren.setAnimationLoop(()=>{
  $('healthFill').style.width=(hp/MAX_HP*100)+'%';$('death').classList.toggle('show',!!over);
  env(dt,t,h);
  const horizontalDistance=cameraDistance*Math.cos(cameraPitch);
- if(firstPerson){want.set(h.x,h.y+1.55,h.z);const cp=Math.cos(cameraPitch),sp=Math.sin(cameraPitch);look.set(h.x+Math.sin(yaw)*cp*4,h.y+1.55+sp*4,h.z+Math.cos(yaw)*cp*4)}else{want.set(h.x+Math.sin(yaw)*horizontalDistance,1.35+cameraDistance*Math.sin(cameraPitch)+h.y*.22,h.z+Math.cos(yaw)*horizontalDistance);look.set(h.x,1.35+h.y*.16,h.z)}
+ if(firstPerson){want.set(h.x,h.y+1.55,h.z);const cp=Math.cos(cameraPitch),sp=Math.sin(cameraPitch);look.set(h.x+Math.sin(yaw)*cp*4,h.y+1.55-sp*4,h.z+Math.cos(yaw)*cp*4)}else{want.set(h.x+Math.sin(yaw)*horizontalDistance,Math.max(.45,1.35+cameraDistance*Math.sin(cameraPitch)+h.y*.22),h.z+Math.cos(yaw)*horizontalDistance);look.set(h.x,1.35+h.y*.16+Math.max(0,-cameraPitch)*cameraDistance*1.2,h.z)}
  hero.clothUpdate?.(dt,t,Math.hypot(playerVelocity.x,playerVelocity.z),weather);
  extras(dt,t,h);
  cam.fov+=((firstPerson?66:48)-cam.fov)*Math.min(1,dt*3);cam.updateProjectionMatrix();
