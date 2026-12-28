@@ -37,6 +37,7 @@ body::after{content:'';position:fixed;inset:0;pointer-events:none;background:rad
 <script src="libs/three.min.js"></script>
 <div id="note" style="position:fixed;right:10px;top:110px;max-width:60%;background:var(--panel);padding:6px 10px;font-size:13px">Loading enemy models</div>
 <script src="libs/GLTFLoader.js"></script>
+<script src="libs/FBXLoader.js"></script>
 <script src="libs/SkeletonUtils.js"></script>
 <script>
 const T=THREE,R=Math.random,$=id=>document.getElementById(id);
@@ -257,6 +258,9 @@ const O=new T.Object3D(),bm=snowy(new T.MeshPhongMaterial({map:ft,alphaTest:.5,s
 for(let i=0;i<bl.count;i++){const[x,z]=trees[i/45|0],a=R()*6.3,q=Math.sqrt(R())*2.4;O.position.set(x+Math.cos(a)*q,4.2+R()*1.8-q*.3,z+Math.sin(a)*q);O.rotation.set(R()*3,R()*3,R()*3);O.updateMatrix();bl.setMatrixAt(i,O.matrix)}
 bl.castShadow=true;bl.frustumCulled=false;scene.add(bl);
 
+/* shared Mixamo death clip, retargeted by matching bone names */
+let sharedDeathClip=null;const deathTargets=[];
+function bindDeath(root){if(!sharedDeathClip||root.deathMixer)return;root.deathMixer=new T.AnimationMixer(root);root.deathAction=root.deathMixer.clipAction(sharedDeathClip);root.deathAction.setLoop(T.LoopOnce,1);root.deathAction.clampWhenFinished=true;if(root.isDead)root.deathAction.reset().play()}
 /* skinned ninja: smooth joints, about 1.75 m */
 function ninja(cloth,trim){
  const C=pbr(cloth,weave,2),A=pbr(trim,weave,3),CS=C.clone();CS.skinning=true;
@@ -283,13 +287,16 @@ function ninja(cloth,trim){
  const leg=d=>{const u=B(hips,d*.095,-.02,0),l=B(u,0,-.45,0),f=B(l,0,-.43,0);skinLimb(u,l,d*.095,.93,.45,[.098,.085,.063,.07,.045]);
   mesh(new T.CylinderGeometry(.064,.048,.2,10),A,0,-.31,0,l);ball(.07,eye,0,-.01,.055,f,.85,.6,1.8);return[u,l,f]};
  const aL=arm(-1),aR=arm(1),lL=leg(-1),lR=leg(1);
+ hips.name='mixamorigHips';spine.name='mixamorigSpine';head.name='mixamorigHead';
+ aL[0].name='mixamorigLeftArm';aL[1].name='mixamorigLeftForeArm';aR[0].name='mixamorigRightArm';aR[1].name='mixamorigRightForeArm';
+ lL[0].name='mixamorigLeftUpLeg';lL[1].name='mixamorigLeftLeg';lL[2].name='mixamorigLeftFoot';lR[0].name='mixamorigRightUpLeg';lR[1].name='mixamorigRightLeg';lR[2].name='mixamorigRightFoot';
  const sword=B(aR[1],0,-.31,0);box(.035,.045,.24,A,0,0,.03,sword);mesh(new T.CylinderGeometry(.055,.055,.012,12),eye,0,0,.155,sword).rotation.x=Math.PI/2;box(.04,.05,.8,eye,-.17,.1,-.16,hips).rotation.x=.45;
  const blade=box(.012,.045,.75,steel,0,0,.54,sword);let alternateKatana=false;
  root.switchKatana=()=>{alternateKatana=!alternateKatana;blade.material.color.setHex(alternateKatana?0xc94c54:0x99a4b8)};
  box(.04,.05,.8,eye,-.17,.1,-.16,hips).rotation.x=.45;
- scene.add(root);root.rotation.order='YXZ';
+ scene.add(root);root.rotation.order='YXZ';deathTargets.push(root);root.playDeath=()=>{root.isDead=true;root.anim?.(0,0,0);if(root.deathAction){root.deathAction.reset();root.deathAction.play()}};bindDeath(root);
  let ph=0,k=0;
- root.anim=(dt,speed,atk)=>{k+=(Math.min(speed/3,1)-k)*Math.min(1,dt*8);ph+=dt*(speed>0?2.2+speed*1.7:0);const s=Math.sin(ph),c=Math.cos(ph),t=U.time.value,br=Math.sin(t*2)*(1-k);
+ root.anim=(dt,speed,atk)=>{if(root.isDead){root.deathMixer?.update(dt);return}k+=(Math.min(speed/3,1)-k)*Math.min(1,dt*8);ph+=dt*(speed>0?2.2+speed*1.7:0);const s=Math.sin(ph),c=Math.cos(ph),t=U.time.value,br=Math.sin(t*2)*(1-k);
   [[lL,s,c],[lR,-s,-c]].forEach(([g,a,b])=>{const hipR=-a*.65*k,knee=(Math.max(0,b)*1.25+.12)*k+.04;g[0].rotation.x=hipR-knee*.35;g[1].rotation.x=knee;g[2].rotation.x=-(hipR+knee*.65)*.8});
   hips.position.y=.945-Math.abs(s)*.055*k+br*.006;hips.rotation.set(0,s*.13*k,c*.045*k);
   spine.rotation.set(.04+k*.14+br*.015,atk>0?(atk-.5)*1.7:-s*.24*k,-c*.04*k);head.rotation.set(-k*.1,atk>0?-(atk-.5)*.8:s*.1*k,0);
@@ -549,7 +556,7 @@ function bleed(p,dx,dz,n){for(let i=0;i<n;i++){const m=new T.Mesh(dropG,dropM);m
 function gore(dt){for(let i=drops.length;i--;){const m=drops[i];m.v.y-=11*dt;m.position.addScaledVector(m.v,dt);
   if(m.position.y<.04){scene.remove(m);drops.splice(i,1);if(i%3==0){const q=new T.Mesh(new T.CircleGeometry(.05+R()*.11,9),stainM);q.rotation.x=-Math.PI/2;q.position.set(m.position.x,.035,m.position.z);scene.add(q);stains.push(q);if(stains.length>90){const o=stains.shift();scene.remove(o);o.geometry.dispose()}}}}}
 function nearestEnemy(maxDistance=5.8){let best=null,bestDistance=maxDistance;for(const f of foes){if(f.die>0)continue;const d=hero.position.distanceTo(f.position);if(d<bestDistance){best=f;bestDistance=d}}return best}
-function spawn(f){f.position.set(R()*6-3,0,T.MathUtils.clamp(hero.position.z+(hero.position.z>0?-1:1)*(18+R()*14),-115,115));f.atk=0;f.cool=1;f.hp=3;f.die=0;f.stun=0;f.rotation.set(0,f.rotation.y,0);f.knockback||(f.knockback=new T.Vector3());f.knockback.set(0,0,0);f.ragdollAngular||(f.ragdollAngular=new T.Vector3());f.ragdollAngular.set(0,0,0);f.flash(0);if(f.bar)f.bar.scale.set(.6,.06,1)}
+function spawn(f){f.position.set(R()*6-3,0,T.MathUtils.clamp(hero.position.z+(hero.position.z>0?-1:1)*(18+R()*14),-115,115));f.atk=0;f.cool=1;f.hp=3;f.die=0;f.stun=0;f.rotation.set(0,f.rotation.y,0);f.isDead=false;f.deathAction?.stop();f.knockback||(f.knockback=new T.Vector3());f.knockback.set(0,0,0);f.ragdollAngular||(f.ragdollAngular=new T.Vector3());f.ragdollAngular.set(0,0,0);f.flash(0);if(f.bar)f.bar.scale.set(.6,.06,1)}
 function reset(){hp=MAX_HP;kills=0;over=0;hero.position.set(0,0,14);hero.scale.set(1,1,1);playerVelocity.set(0,0,0);jumpVelocity=0;grounded=true;dashTime=0;foes.forEach(spawn);$('death').classList.remove('show')}
 $('respawn').onclick=e=>{e.preventDefault();reset()};reset();
 function move(o,dx,dz,r=.32){const p=o.position,free=(x,z)=>Math.abs(x)<115-r&&Math.abs(z)<120-r&&!walls.some(w=>x>w[0]-r&&x<w[1]+r&&z>w[2]-r&&z<w[3]+r);
@@ -576,13 +583,13 @@ ren.setAnimationLoop(()=>{
  hero.anim(dt,Math.hypot(playerVelocity.x,playerVelocity.z),atk);
  foes.forEach(f=>{if(!ENEMIES_ENABLED)return;const dx=h.x-f.position.x,dz=h.z-f.position.z,l=Math.hypot(dx,dz)||1,a=Math.atan2(dx,dz);let v=0;
   f.stun-=dt;f.flash(Math.max(0,f.stun)*1.6);
-  if(f.die>0){f.die+=dt;f.rotation.x+=f.ragdollAngular.x*dt;f.rotation.z+=f.ragdollAngular.z*dt;f.ragdollAngular.multiplyScalar(Math.exp(-4.2*dt));f.rotation.x=T.MathUtils.clamp(f.rotation.x,-1.45,1.45);f.rotation.z=T.MathUtils.clamp(f.rotation.z,-.9,.9);f.anim(dt,0,0);if(f.die>1.5)spawn(f);return}
+  if(f.die>0){f.die+=dt;f.rotation.x+=f.ragdollAngular.x*dt;f.rotation.z+=f.ragdollAngular.z*dt;f.ragdollAngular.multiplyScalar(Math.exp(-4.2*dt));f.rotation.x=T.MathUtils.clamp(f.rotation.x,-1.45,1.45);f.rotation.z=T.MathUtils.clamp(f.rotation.z,-.9,.9);f.anim(dt,0,0);if(f.die>(sharedDeathClip?.duration||2.2))spawn(f);return}
   if(f.knockback){move(f,f.knockback.x*dt,f.knockback.z*dt,.34);f.knockback.multiplyScalar(Math.exp(-5.5*dt))}
   if(!over){turn(f,a,dt);
    if(f.stun>0)move(f,-dx/l*2.2*dt,-dz/l*2.2*dt,.34);
    else if(l>1.3){v=1.8;move(f,dx/l*v*dt,dz/l*v*dt,.34)}
-   else if((f.cool-=dt)<0){f.atk=1;f.cool=1.35;hp=Math.max(0,hp-10);playerVelocity.x+=dx/l*3.1;playerVelocity.z+=dz/l*3.1;jumpVelocity=Math.max(jumpVelocity,1.25);grounded=false;shake=Math.max(shake,.1);bleed(h,dx/l,dz/l,10);if(hp<=0){hp=0;over=1}}
-   if(atk>0&&atk<.6&&!hit&&l<2.2&&Math.cos(a+Math.PI-hero.rotation.y)>.3){f.hp--;f.stun=.42;f.atk=0;f.cool=.9;f.knockback.set(-dx/l*4.2,0,-dz/l*4.2);bleed(f.position,-dx/l,-dz/l,f.hp?18:45);f.bar.scale.x=.2*f.hp;if(!f.hp){kills++;f.die=.01;f.ragdollAngular.set(2.6,0,(R()-.5)*2.8)}}}
+   else if((f.cool-=dt)<0){f.atk=1;f.cool=1.35;hp=Math.max(0,hp-10);playerVelocity.x+=dx/l*3.1;playerVelocity.z+=dz/l*3.1;jumpVelocity=Math.max(jumpVelocity,1.25);grounded=false;shake=Math.max(shake,.1);bleed(h,dx/l,dz/l,10);if(hp<=0){hp=0;over=1;hero.playDeath?.()}}
+   if(atk>0&&atk<.6&&!hit&&l<2.2&&Math.cos(a+Math.PI-hero.rotation.y)>.3){f.hp--;f.stun=.42;f.atk=0;f.cool=.9;f.knockback.set(-dx/l*4.2,0,-dz/l*4.2);bleed(f.position,-dx/l,-dz/l,f.hp?18:45);f.bar.scale.x=.2*f.hp;if(!f.hp){kills++;f.die=.01;f.ragdollAngular.set(0,0,0);f.playDeath?.()}}}
   f.anim(dt,v,f.atk);f.atk-=dt*2.5});
  if(ENEMIES_ENABLED)foes.forEach(f=>{if(f.die>0)return;const dxp=h.x-f.position.x,dzp=h.z-f.position.z,d=Math.hypot(dxp,dzp);if(d>0&&d<.78){const push=(.78-d)*.55;const sep=move(hero,dxp/d*push,dzp/d*push,.46);if(sep.x)playerVelocity.x+=dxp/d*push*5;if(sep.z)playerVelocity.z+=dzp/d*push*5}});
  updateVillagers(dt,h);
@@ -648,4 +655,5 @@ if(!T.GLTFLoader||!T.SkeletonUtils)noModel();else new T.GLTFLoader().load('model
  });
  note.remove();
 },undefined,noModel);
+if(T.FBXLoader)new T.FBXLoader().load('models/Dying.fbx',fbx=>{sharedDeathClip=fbx.animations&&fbx.animations[0];if(!sharedDeathClip){note.textContent='Dying.fbx loaded but contains no animation clip.';return}deathTargets.forEach(bindDeath);note.textContent='Death animation ready';setTimeout(()=>note.remove(),1800)},undefined,err=>{note.textContent='Death animation could not load: '+(err?.message||'FBX error')});
 </script></body></html>
