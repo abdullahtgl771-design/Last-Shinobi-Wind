@@ -535,7 +535,6 @@ function drawControl(id,kind){
 }
 drawControl('atk','attack');drawControl('jump','jump');drawControl('dash','dash');drawControl('swap','swap');
 onkeydown=e=>{keys[e.code]=1;if(e.code==='Space'){e.preventDefault();slash()}};onkeyup=e=>keys[e.code]=0;
-function claimAttackHit(){if(hit)return false;hit=true;return true}
 function slash(){if(over)return;if(atk<=0){atk=1;hit=false}}
 $('atk').onpointerdown=e=>{e.preventDefault();slash()};
 $('jump').onpointerdown=e=>{e.preventDefault();if(grounded&&!over){jumpVelocity=5.2;grounded=false}};
@@ -630,7 +629,7 @@ ren.setAnimationLoop(()=>{
    if(f.stun>0)move(f,-dx/l*2.2*dt,-dz/l*2.2*dt,.34);
    else if(l>1.3){v=1.8;move(f,dx/l*v*dt,dz/l*v*dt,.34)}
    else if((f.cool-=dt)<0){f.atk=1;f.cool=1.35;hp=Math.max(0,hp-10);playerVelocity.x+=dx/l*3.1;playerVelocity.z+=dz/l*3.1;jumpVelocity=Math.max(jumpVelocity,1.25);grounded=false;shake=Math.max(shake,.1);bleed(h,dx/l,dz/l,10);if(hp<=0){hp=0;over=1;deathReveal=2.0;hero.playDeath?.()}}
-   if(atk>0&&atk<.6&&l<2.2&&Math.cos(a+Math.PI-hero.rotation.y)>.3&&claimAttackHit()){f.hp--;f.stun=.42;f.atk=0;f.cool=.9;f.knockback.set(-dx/l*4.2,0,-dz/l*4.2);bleed(f.position,-dx/l,-dz/l,f.hp?18:45);f.bar.scale.x=.2*f.hp;if(!f.hp){kills++;f.die=.01;f.ragdollAngular.set(0,0,0);f.playDeath?.()}}}
+   if(atk>0&&atk<.6&&!hit&&l<2.2&&Math.cos(a+Math.PI-hero.rotation.y)>.3){f.hp--;f.stun=.42;f.atk=0;f.cool=.9;f.knockback.set(-dx/l*4.2,0,-dz/l*4.2);bleed(f.position,-dx/l,-dz/l,f.hp?18:45);f.bar.scale.x=.2*f.hp;if(!f.hp){kills++;f.die=.01;f.ragdollAngular.set(0,0,0);f.playDeath?.()}}}
   f.anim(dt,v,f.atk);f.atk-=dt*2.5});
  if(ENEMIES_ENABLED)foes.forEach(f=>{if(f.die>0)return;const dxp=h.x-f.position.x,dzp=h.z-f.position.z,d=Math.hypot(dxp,dzp);if(d>0&&d<.78){const push=(.78-d)*.55;const sep=move(hero,dxp/d*push,dzp/d*push,.46);if(sep.x)playerVelocity.x+=dxp/d*push*5;if(sep.z)playerVelocity.z+=dzp/d*push*5}});
  updateVillagers(dt,h);
