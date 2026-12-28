@@ -13,10 +13,17 @@ body::after{content:'';position:fixed;inset:0;pointer-events:none;background:rad
 #knob{position:absolute;left:33px;top:33px;width:44px;height:44px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff4df,#c6bba9 65%,#776e68);border:1px solid #fff2;box-shadow:0 2px 8px #0008;opacity:.9}
 .control{position:fixed;display:grid;place-items:center;padding:0;border-radius:50%;border:2px solid #f3e6d0aa;background:#202638a8;color:var(--ink);touch-action:none}
 .control canvas{width:70%;height:70%;pointer-events:none}
-#atk{right:26px;bottom:calc(74px + env(safe-area-inset-bottom,0px));width:88px;height:88px;background:#b9342dbd}
-#jump{right:128px;bottom:calc(142px + env(safe-area-inset-bottom,0px));width:58px;height:58px}
-#dash{right:128px;bottom:calc(70px + env(safe-area-inset-bottom,0px));width:58px;height:58px}
-#swap{right:34px;bottom:calc(182px + env(safe-area-inset-bottom,0px));width:56px;height:56px}
+#atk{right:26px;bottom:calc(54px + env(safe-area-inset-bottom,0px));width:88px;height:88px;background:#b9342dbd}
+#jump{right:128px;bottom:calc(122px + env(safe-area-inset-bottom,0px));width:58px;height:58px}
+#dash{right:128px;bottom:calc(50px + env(safe-area-inset-bottom,0px));width:58px;height:58px}
+#swap{right:34px;bottom:calc(162px + env(safe-area-inset-bottom,0px));width:56px;height:56px}
+#death{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(5,6,12,.9);text-align:center;padding:24px}
+#death.show{display:flex}
+.death-card{width:min(440px,90vw);padding:30px 24px;background:linear-gradient(145deg,#202638f2,#100f16f5);border:1px solid #c8402f99;box-shadow:0 18px 70px #000b}
+.death-mark{font:700 12px Georgia,serif;letter-spacing:5px;color:#d85b4b}
+.death-card h1{margin:14px 0 8px;font:700 30px Georgia,serif;letter-spacing:3px;color:#f3e6d0}
+.death-card p{margin:0 0 24px;color:#c5b9aa;font:15px Georgia,serif}
+#respawn{padding:12px 32px;border:1px solid #e6c7a0;background:#8f2924;color:#fff1df;font:700 15px Georgia,serif;letter-spacing:2px}
 </style></head><body>
 <div id="hud">Loading village</div>
 <div id="joy"><div id="knob"></div></div>
@@ -24,6 +31,9 @@ body::after{content:'';position:fixed;inset:0;pointer-events:none;background:rad
 <button id="jump" class="control" aria-label="Jump"><canvas width="64" height="64"></canvas></button>
 <button id="dash" class="control" aria-label="Dash"><canvas width="64" height="64"></canvas></button>
 <button id="swap" class="control" aria-label="Switch katana"><canvas width="64" height="64"></canvas></button>
+<div id="death" role="dialog" aria-modal="true" aria-labelledby="deathTitle">
+ <div class="death-card"><div class="death-mark">THE SHADOWS HAVE FALLEN</div><h1 id="deathTitle">SHINOBI DEFEATED</h1><p>Your journey is not over. Rise again.</p><button id="respawn">RESPAWN</button></div>
+</div>
 <script src="libs/three.min.js"></script>
 <div id="note" style="position:fixed;right:10px;top:110px;max-width:60%;background:var(--panel);padding:6px 10px;font-size:13px">Loading enemy models</div>
 <script src="libs/GLTFLoader.js"></script>
@@ -154,17 +164,21 @@ function ninja(cloth,trim){
   mesh(new T.CylinderGeometry(.064,.048,.2,10),A,0,-.31,0,l);ball(.07,eye,0,-.01,.055,f,.85,.6,1.8);return[u,l,f]};
  const aL=arm(-1),aR=arm(1),lL=leg(-1),lR=leg(1);
  const sword=B(aR[1],0,-.31,0);box(.035,.045,.24,A,0,0,.03,sword);mesh(new T.CylinderGeometry(.055,.055,.012,12),eye,0,0,.155,sword).rotation.x=Math.PI/2;box(.04,.05,.8,eye,-.17,.1,-.16,hips).rotation.x=.45;
- const blade=box(.012,.045,.75,steel,0,0,.54,sword);let alternateKatana=false;
- root.switchKatana=()=>{alternateKatana=!alternateKatana;blade.material.color.setHex(alternateKatana?0xc94c54:0x99a4b8)};
+ const blade=box(.012,.045,.75,steel,0,0,.54,sword);let katanaEquipped=true;
+ const fist=new T.Group();fist.position.set(0,-.31,0);aR[1].add(fist);
+ const fistCore=mesh(new T.SphereGeometry(.058,12,10),A,0,0,0,fist);fistCore.scale.set(1.15,.82,1.25);
+ const fistCuff=mesh(new T.CylinderGeometry(.052,.052,.09,10),A,0,-.045,0,fist);fistCuff.rotation.x=Math.PI/2;
+ fist.visible=false;
+ root.switchKatana=()=>{katanaEquipped=!katanaEquipped;sword.visible=katanaEquipped;fist.visible=!katanaEquipped;return katanaEquipped};
  box(.04,.05,.8,eye,-.17,.1,-.16,hips).rotation.x=.45;
  scene.add(root);root.rotation.order='YXZ';
  let ph=0,k=0;
- root.anim=(dt,speed,atk)=>{k+=(Math.min(speed/3,1)-k)*Math.min(1,dt*8);ph+=dt*(speed>0?2.2+speed*1.7:0);const s=Math.sin(ph),c=Math.cos(ph),t=U.time.value,br=Math.sin(t*2)*(1-k);
+ root.anim=(dt,speed,atk,combo=0)=>{k+=(Math.min(speed/3,1)-k)*Math.min(1,dt*8);ph+=dt*(speed>0?2.2+speed*1.7:0);const s=Math.sin(ph),c=Math.cos(ph),t=U.time.value,br=Math.sin(t*2)*(1-k),phase=atk>0?1-atk:0,swing=atk>0?Math.sin(phase*Math.PI):0,comboYaw=[-.35,.28,.65][combo%3];
   [[lL,s,c],[lR,-s,-c]].forEach(([g,a,b])=>{const hipR=-a*.65*k,knee=(Math.max(0,b)*1.25+.12)*k+.04;g[0].rotation.x=hipR-knee*.35;g[1].rotation.x=knee;g[2].rotation.x=-(hipR+knee*.65)*.8});
   hips.position.y=.945-Math.abs(s)*.055*k+br*.006;hips.rotation.set(0,s*.13*k,c*.045*k);
-  spine.rotation.set(.04+k*.14+br*.015,atk>0?(atk-.5)*1.7:-s*.24*k,-c*.04*k);head.rotation.set(-k*.1,atk>0?-(atk-.5)*.8:s*.1*k,0);
+  spine.rotation.set(.04+k*.14+br*.015+(atk>0?swing*.24:0),atk>0?(atk-.5)*1.7+comboYaw*swing:-s*.24*k,-c*.04*k);head.rotation.set(-k*.1,atk>0?-(atk-.5)*.8:s*.1*k,0);
   aL[0].rotation.set(s*.7*k,0,-.09);aL[1].rotation.x=-.2-k*(.5+Math.max(0,-s)*.5);
-  aR[0].rotation.set(atk>0?-2.7+(1-atk)*2.5:-.25-s*.3*k,0,.12);aR[1].rotation.x=atk>0?-.15-atk*.5:-.75};
+  aR[0].rotation.set(atk>0?-2.9+phase*3.1+swing*.45:-.25-s*.3*k,atk>0?comboYaw*swing:0,atk>0?-.35*swing:.12);aR[1].rotation.x=atk>0?-.15-atk*.5-swing*.45:-.75};
  root.flash=v=>{C.emissive.setRGB(v,v*.1,v*.1);CS.emissive.copy(C.emissive)};
  root.b={hips,spine,head,aL,aR,lL,lR,sword};
  return root;
@@ -188,7 +202,7 @@ function ronin(){
  add(new T.CylinderGeometry(.19,.28,.55,20,1,true,.55,5.2),haori,tail,0,-.27,0);add(new T.TorusGeometry(.28,.009,6,32,5.2),trim,tail,0,-.54,0).rotation.set(Math.PI/2,0,-1);
  for(const d of[-1,1])box(.035,.5,.02,trim,d*.075,.3,.15,spine).rotation.z=d*.2;
  const base=root.anim,tr=trail();let k=0;
- root.anim=(dt,speed,atk)=>{base(dt,speed,atk);k+=(Math.min(speed/4,1)-k)*Math.min(1,dt*6);tail.rotation.x=k*.3;tr(atk>0&&atk<.85,sword)};
+ root.anim=(dt,speed,atk,combo)=>{base(dt,speed,atk,combo);k+=(Math.min(speed/4,1)-k)*Math.min(1,dt*6);tail.rotation.x=k*.3;tr(atk>0&&atk<.85,sword)};
  return root;
 }
 const hero=ronin();hero.position.z=14;hero.rotation.y=Math.PI;
@@ -217,7 +231,7 @@ rain.frustumCulled=snow.frustumCulled=false;scene.add(rain,snow);
 /* clock + weather: hour, sky top, horizon, sun colour, sun power, fill power, night */
 const KEY=[[0,0x050a1e,0x141c38,0x8fa8ff,.3,.35,1],[5,0x101a40,0x3a3560,0x8fa8ff,.25,.4,.8],[7,0x5a86c8,0xf5b890,0xffc890,.9,.6,0],[12,0x2f74d0,0xbfdcf5,0xfff4e0,1.35,.75,0],[16,0x3f72bc,0xe8d0a8,0xffd9a0,1.2,.65,0],[18.5,0x2a1850,0xf0602a,0xff8a50,.9,.55,.35],[20,0x070d24,0x1c2444,0x8fa8ff,.3,.38,1],[24,0x050a1e,0x141c38,0x8fa8ff,.3,.35,1]];
 let hour=18.3,weather=1;const W=['Sunny','Rain','Snow'],ca=new T.Color(),grey=new T.Color();
-const bar=document.createElement('div');bar.style.cssText='position:fixed;right:10px;top:calc(56px + env(safe-area-inset-top,0px));display:flex;gap:6px';document.body.appendChild(bar);
+const bar=document.createElement('div');bar.style.cssText='position:fixed;right:10px;top:calc(8px + env(safe-area-inset-top,0px));display:flex;gap:6px';document.body.appendChild(bar);
 const btn=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.style.cssText='background:var(--panel);color:var(--ink);border:1px solid var(--ink);padding:9px 12px;font:15px Georgia,serif';b.onclick=()=>fn(b);bar.appendChild(b)};
 btn('Rain',b=>{weather=(weather+1)%3;b.textContent=W[weather]});btn('Next time',()=>{hour=[7,12,16,18.5,21].find(x=>x>hour+.1)||7});
 const clockText=()=>`${String(hour|0).padStart(2,'0')}:${String((hour%1*60)|0).padStart(2,'0')} ${hour<5||hour>=19.5?'Night':hour<11?'Morning':hour<15?'Noon':hour<17.5?'Afternoon':'Evening'}`;
@@ -265,7 +279,7 @@ function extras(dt,t,h){
 let cine=false;const bars=[0,1].map(i=>{const b=document.createElement('div');b.style.cssText=`position:fixed;left:0;right:0;${i?'bottom':'top'}:0;height:0;background:#000;transition:height .6s;pointer-events:none`;document.body.appendChild(b);return b});
 btn('Cinema',b=>{cine=!cine;b.textContent=cine?'Play':'Cinema';bars.forEach(x=>x.style.height=cine?'9vh':'0');$('joy').style.display=$('atk').style.display=cine?'none':'';jx=jy=0});
 /* input */
-const keys={};let jx=0,jy=0,yaw=0,atk=0,hit=false,hp=100,kills=0,joyId=null,drag=null,over=0,jumpVelocity=0,dashTime=0;
+const keys={};let jx=0,jy=0,yaw=0,atk=0,hit=false,hp=100,kills=0,joyId=null,drag=null,over=0,jumpVelocity=0,dashTime=0,comboStep=0;
 function drawControl(id,kind){
  const ctx=$(id).querySelector('canvas').getContext('2d');ctx.clearRect(0,0,64,64);
  ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#f8ead3';ctx.fillStyle='#f8ead3';
@@ -298,7 +312,7 @@ function drawControl(id,kind){
 }
 drawControl('atk','attack');drawControl('jump','jump');drawControl('dash','dash');drawControl('swap','swap');
 onkeydown=e=>{keys[e.code]=1;if(e.code==='Space'){e.preventDefault();slash()}};onkeyup=e=>keys[e.code]=0;
-function slash(){if(over){reset();return}if(atk<=0){atk=1;hit=false}}
+function slash(){if(over)return;if(atk<=0){const target=nearestEnemy(5.8);if(target){const dx=target.position.x-hero.position.x,dz=target.position.z-hero.position.z,aim=Math.atan2(dx,dz);yaw=aim;hero.rotation.y=aim}comboStep=(comboStep+1)%3;atk=1;hit=false}}
 $('atk').onpointerdown=e=>{e.preventDefault();slash()};
 $('jump').onpointerdown=e=>{e.preventDefault();if(hero.position.y<=.02)jumpVelocity=5.2};
 $('dash').onpointerdown=e=>{e.preventDefault();dashTime=.28};
@@ -354,8 +368,10 @@ const dropG=new T.SphereGeometry(.028,6,4),dropM=new T.MeshBasicMaterial({color:
 function bleed(p,dx,dz,n){for(let i=0;i<n;i++){const m=new T.Mesh(dropG,dropM);m.position.set(p.x,1.2+R()*.25,p.z);m.v=new T.Vector3(dx*(1+R()*2.5)+R()*2-1,R()*3,dz*(1+R()*2.5)+R()*2-1);scene.add(m);drops.push(m)}shake=.12}
 function gore(dt){for(let i=drops.length;i--;){const m=drops[i];m.v.y-=11*dt;m.position.addScaledVector(m.v,dt);
   if(m.position.y<.04){scene.remove(m);drops.splice(i,1);if(i%3==0){const q=new T.Mesh(new T.CircleGeometry(.05+R()*.11,9),stainM);q.rotation.x=-Math.PI/2;q.position.set(m.position.x,.035,m.position.z);scene.add(q);stains.push(q);if(stains.length>90){const o=stains.shift();scene.remove(o);o.geometry.dispose()}}}}}
+function nearestEnemy(maxDistance=5.8){let best=null,bestDistance=maxDistance;for(const f of foes){if(f.die>0)continue;const d=hero.position.distanceTo(f.position);if(d<bestDistance){best=f;bestDistance=d}}return best}
 function spawn(f){f.position.set(R()*6-3,0,T.MathUtils.clamp(hero.position.z+(hero.position.z>0?-1:1)*(18+R()*14),-115,115));f.atk=0;f.cool=1;f.hp=3;f.die=0;f.stun=0;f.rotation.x=0;f.flash(0);if(f.bar)f.bar.scale.set(.6,.06,1)}
-function reset(){hp=100;kills=0;over=0;hero.position.set(0,0,14);foes.forEach(spawn)}reset();
+function reset(){hp=100;kills=0;over=0;hero.position.set(0,0,14);foes.forEach(spawn);$('death').classList.remove('show')}
+$('respawn').onclick=e=>{e.preventDefault();reset()};reset();
 function move(o,dx,dz){const p=o.position,free=(x,z)=>Math.abs(x)<115&&Math.abs(z)<120&&!walls.some(w=>x>w[0]&&x<w[1]&&z>w[2]&&z<w[3]);
  if(free(p.x+dx,p.z))p.x+=dx;if(free(p.x,p.z+dz))p.z+=dz}
 const turn=(o,a,dt)=>{o.rotation.y+=Math.atan2(Math.sin(a-o.rotation.y),Math.cos(a-o.rotation.y))*Math.min(1,dt*10)};
@@ -370,19 +386,19 @@ ren.setAnimationLoop(()=>{
  if(h.y>0||jumpVelocity>0){jumpVelocity-=13*dt;h.y+=jumpVelocity*dt;if(h.y<0){h.y=0;jumpVelocity=0}}
  const moveSpeed=dashTime>0?8.5:4.2;
  if(m>.1){const a=Math.atan2(ix,iz)+yaw;turn(hero,a,dt);move(hero,Math.sin(a)*moveSpeed*m*dt,Math.cos(a)*moveSpeed*m*dt)}
- hero.anim(dt,m>.1?moveSpeed*m:0,atk);
+ hero.anim(dt,m>.1?moveSpeed*m:0,atk,comboStep);
  foes.forEach(f=>{const dx=h.x-f.position.x,dz=h.z-f.position.z,l=Math.hypot(dx,dz)||1,a=Math.atan2(dx,dz);let v=0;
   f.stun-=dt;f.flash(Math.max(0,f.stun)*1.6);
   if(f.die>0){f.die+=dt;f.rotation.x=-Math.min(1.5,f.die*f.die*7);f.anim(dt,0,0);if(f.die>1.4)spawn(f);return}
   if(!over){turn(f,a,dt);
    if(f.stun>0)move(f,-dx/l*2.2*dt,-dz/l*2.2*dt);
    else if(l>1.3){v=1.8;move(f,dx/l*v*dt,dz/l*v*dt)}
-   else if((f.cool-=dt)<0){f.atk=1;f.cool=1.6;hp-=8;bleed(h,dx/l,dz/l,10);if(hp<=0){hp=0;over=1}}
+   else if((f.cool-=dt)<0){f.atk=1;f.cool=1.35;hp=Math.max(0,hp-10);bleed(h,dx/l,dz/l,10);if(hp<=0){hp=0;over=1}}
    if(atk>0&&atk<.6&&!hit&&l<2.2&&Math.cos(a+Math.PI-hero.rotation.y)>.3){f.hp--;f.stun=.3;f.atk=0;f.cool=.9;bleed(f.position,-dx/l,-dz/l,f.hp?18:45);f.bar.scale.x=.2*f.hp;if(!f.hp){kills++;f.die=.01}}}
   f.anim(dt,v,f.atk);f.atk-=dt*2.5});
  gore(dt);
  if(atk>0){if(atk<.6)hit=true;atk-=dt*2.4}
- $('hud').textContent=over?`Defeated. ${kills} shadows slain. Tap Slash to retry.`:`Health ${hp}   Shadows slain ${kills}   ${clockText()}`;
+ $('hud').textContent=over?`Defeated. ${kills} shadows slain.`:`Health ${hp}   Shadows slain ${kills}   ${clockText()}`;$('death').classList.toggle('show',!!over);
  env(dt,t,h);
  const horizontalDistance=cameraDistance*Math.cos(cameraPitch);
  want.set(h.x+Math.sin(yaw)*horizontalDistance,1.35+cameraDistance*Math.sin(cameraPitch),h.z+Math.cos(yaw)*horizontalDistance);
