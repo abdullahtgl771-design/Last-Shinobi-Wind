@@ -8,7 +8,7 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#141a2a;color:var(--ink);font:16px Georgia,serif;touch-action:none;user-select:none}
 canvas{display:block;filter:contrast(1.12) saturate(1.15)}
 body::after{content:'';position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse,transparent 45%,#05060cb0)}
-#hud{display:none}#healthHud{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:8;width:min(230px,58vw);padding:8px 12px 9px;background:#10151dcc;border:1px solid #d8c6a477;border-radius:9px;box-shadow:0 5px 18px #0008;backdrop-filter:blur(7px);text-align:center}#healthLabel{font:700 11px Georgia,serif;letter-spacing:2px;color:#e9ddc8;margin-bottom:6px}#healthTrack{height:7px;border-radius:8px;background:#554d48;overflow:hidden}#healthFill{height:100%;width:100%;border-radius:8px;background:linear-gradient(90deg,#a52d27,#df7151);transition:width .16s linear}#healthValue{font:11px Georgia,serif;color:#e8d8c2;margin-top:4px}#note{display:none}
+#hud{display:none}#healthHud{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:8;width:min(230px,58vw);padding:8px 12px 9px;background:#10151dcc;border:1px solid #d8c6a477;border-radius:9px;box-shadow:0 5px 18px #0008;text-align:center}#healthLabel{font:700 11px Georgia,serif;letter-spacing:2px;color:#e9ddc8;margin-bottom:6px}#healthTrack{height:7px;border-radius:8px;background:#554d48;overflow:hidden}#healthFill{height:100%;width:100%;border-radius:8px;background:linear-gradient(90deg,#a52d27,#df7151);transition:width .16s linear}#healthValue{font:11px Georgia,serif;color:#e8d8c2;margin-top:4px}#note{display:none}
 #joy{position:fixed;left:0;top:0;width:110px;height:110px;border-radius:50%;border:2px solid #f3e6d0b8;background:radial-gradient(circle,#f3e6d01c 0 35%,#141a2a75 36% 100%);box-shadow:inset 0 0 0 7px #f3e6d018,0 2px 14px #0006;transform:translate(-50%,-50%);display:none;pointer-events:none}
 #knob{position:absolute;left:33px;top:33px;width:44px;height:44px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff4df,#c6bba9 65%,#776e68);border:1px solid #fff2;box-shadow:0 2px 8px #0008;opacity:.9}
 .control{position:fixed;display:grid;place-items:center;padding:0;border-radius:50%;border:2px solid #f3e6d0aa;background:#202638a8;color:var(--ink);touch-action:none}
@@ -176,7 +176,7 @@ function createNPC(i,role,x,z,zone,radius){
  if(role==="Farmer")part(new T.CylinderGeometry(.035,.035,.85,6),npcDark,.42,1.05,.05);
  if(role==="Fisherman")part(new T.CylinderGeometry(.025,.025,1.4,6),npcDark,.42,1.3,-.1);
  if(role==="Messenger")part(new T.BoxGeometry(.28,.36,.12),trim,0,1.15,-.22);
- return {root,role,home:new T.Vector3(x,0,z),zone:new T.Vector2(zone[0],zone[1]),radius,arms,legs,phase:R()*6.28,speed:.55+R()*.35,goal:new T.Vector3(x,0,z),goalTimer:1+R()*5,stuck:0,social:0};
+ return {root,role,home:new T.Vector3(x,0,z),zone:new T.Vector2(zone[0],zone[1]),radius,arms,legs,phase:R()*6.28,speed:.55+R()*.35,goal:new T.Vector3(x,0,z),goalTimer:1+R()*5,stuck:0,social:0,talk:0,talkTarget:null,talkCooldown:4+R()*10};
 }
 const npcPlan=[
  ["Blacksmith",3,-10,-52,[-10,-52],14],["Farmer",3,farmX,farmZ,[farmX,farmZ],9],
@@ -191,14 +191,16 @@ function npcPointFree(x,z){return Math.abs(x)<108&&Math.abs(z)<112&&!walls.some(
 function chooseNPCGoal(n){for(let tries=0;tries<18;tries++){const a=R()*Math.PI*2,d=3+R()*n.radius,x=n.zone.x+Math.cos(a)*d,z=n.zone.y+Math.sin(a)*d;if(npcPointFree(x,z)){n.goal.set(x,0,z);n.goalTimer=8+R()*17;n.stuck=0;return}}n.goal.copy(n.home);n.goalTimer=5}
 function updateVillagers(dt,player){
  const night=hour>=20||hour<5.5;
+ for(let i=0;i<villagers.length;i++)for(let j=i+1;j<villagers.length;j++){const a=villagers[i],b=villagers[j],dx=b.root.position.x-a.root.position.x,dz=b.root.position.z-a.root.position.z,d=Math.hypot(dx,dz);if(d>0&&d<.82){const push=(.82-d)*.28;move(a.root,-dx/d*push,-dz/d*push,.3);move(b.root,dx/d*push,dz/d*push,.3)}if(!night&&d<2.1&&a.talk<=0&&b.talk<=0&&a.talkCooldown<=0&&b.talkCooldown<=0&&R()<.0015){a.talk=b.talk=2.5+R()*2;a.talkTarget=b;b.talkTarget=a;a.talkCooldown=b.talkCooldown=14+R()*18}}
  villagers.forEach(n=>{
   const r=n.root,role=n.role;n.phase+=dt*(role==="Children"?3.2:role==="Ninja Trainees"?2.7:1.7);
-  const near=player.distanceTo(r.position)<3.1;
+  const near=player.distanceTo(r.position)<3.1;n.talk=Math.max(0,n.talk-dt);n.talkCooldown=Math.max(0,n.talkCooldown-dt);
   if(night){n.goal.copy(n.home);n.goalTimer=2;if(r.position.distanceTo(n.home)<.4){r.visible=false;return}else r.visible=true}
   else {r.visible=true;n.goalTimer-=dt;if(n.goalTimer<=0||r.position.distanceTo(n.goal)<.8||n.stuck>1.8)chooseNPCGoal(n)}
   const dx=n.goal.x-r.position.x,dz=n.goal.z-r.position.z,dist=Math.hypot(dx,dz);let walking=false;
-  if(!night&&!near&&dist>.45){walking=true;const step=Math.min(dist,n.speed*dt),moved=move(r,dx/dist*step,dz/dist*step,.3);if(moved.x||moved.z){r.rotation.y=Math.atan2(dx,dz);n.stuck=0}else n.stuck+=dt}
+  if(!night&&!near&&n.talk<=0&&dist>.45){walking=true;const step=Math.min(dist,n.speed*dt),moved=move(r,dx/dist*step,dz/dist*step,.3);if(moved.x||moved.z){r.rotation.y=Math.atan2(dx,dz);n.stuck=0}else n.stuck+=dt}
   else if(near&&!night){r.rotation.y=Math.atan2(player.x-r.position.x,player.z-r.position.z);n.social=.7}
+  else if(n.talk>0&&n.talkTarget){const other=n.talkTarget.root.position;r.rotation.y=Math.atan2(other.x-r.position.x,other.z-r.position.z)}
   else if(n.social>0)n.social=Math.max(0,n.social-dt);
   const w=Math.sin(n.phase);n.arms[0].rotation.x=0;n.arms[1].rotation.x=0;
   if(role==="Blacksmith"){n.arms[0].rotation.x=-.45+Math.max(0,w)*1.1;n.arms[1].rotation.x=-.25}
@@ -210,6 +212,7 @@ function updateVillagers(dt,player){
   else if(role==="Children"){n.arms[0].rotation.x=w*.55;n.arms[1].rotation.x=-w*.55}
   else if(role==="Messenger"){n.arms[0].rotation.x=walking?-.65:0;n.arms[1].rotation.x=walking?-.65:0}
   else {n.arms[0].rotation.x=w*.12;n.arms[1].rotation.x=-w*.12}
+  if(n.talk>0){n.arms[0].rotation.x=-.35+Math.sin(n.phase*2)*.18;n.arms[1].rotation.x=-.3-Math.sin(n.phase*2)*.18}
   const stride=walking?Math.sin(n.phase*2)*.42:role==="Children"?Math.sin(n.phase)*.08:0;
   n.legs[0].rotation.x=stride;n.legs[1].rotation.x=-stride;
   r.position.y=walking?Math.abs(Math.sin(n.phase*2))*.018:Math.sin(n.phase)*.006;
