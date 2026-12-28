@@ -128,9 +128,81 @@ for(let n=0;n<400&&trees.length<70;n++){const x=(rnd()<.5?-1:1)*(5.8+rnd()*(n%2?
  if(walls.some(w=>x>w[0]-2&&x<w[1]+2&&z>w[2]-2&&z<w[3]+2)||ROADS.some(q=>Math.abs(q-z)<6))continue;trees.push([x,z]);
  cyl(.16,.34,3,trunk,x,1.5,z,world,7);for(let b=0;b<4;b++){const a=b*1.6+rnd(),c=cyl(.05,.13,2.2,trunk,x+Math.cos(a)*.7,3.5,z+Math.sin(a)*.7,world,5);c.rotation.set(Math.sin(a)*.7,0,-Math.cos(a)*.7)}
  walls.push([x-.35,x+.35,z-.35,z+.35])}
+
+/* old Japanese market stalls, vegetable farm and fishing pond */
+const stallCloth=new T.MeshPhongMaterial({color:0x9a3027}),stallCream=new T.MeshPhongMaterial({color:0xd7c49a}),cropGreen=new T.MeshPhongMaterial({color:0x668b3d}),waterBlue=new T.MeshPhongMaterial({color:0x315c70,transparent:true,opacity:.78});
+function stall(x,z,type){const g=new T.Group();g.position.set(x,0,z);world.add(g);
+ box(3.8,.18,2.8,M.wood,0,.95,0,g);box(3.7,.18,.2,M.wood,0,1.25,1.25,g);
+ for(const a of[-1,1])for(const b of[-1,1])box(.13,2.3,.13,M.wood,a*1.65,1.15,b*1.1,g);
+ box(4.3,.18,3.2,M.roof,0,2.4,0,g);box(4.2,.55,.12,type==="food"?stallCloth:stallCream,0,2.03,1.52,g);
+ if(type==="forge"){box(.8,.35,.7,stone,-.8,.48,-.15,g);cyl(.24,.3,.35,paper,.85,.48,-.25,g);cyl(.12,.12,.06,lamp,.85,.7,-.25,g)}
+ if(type==="food"){cyl(.36,.4,.18,stone,0,1.42,-.15,g);for(let i=0;i<3;i++)cyl(.04,.04,.28,M.wood,-.45+i*.45,1.55,-.15,g)}
+ if(type==="goods"){box(.9,.38,.55,thatch,-.9,1.45,-.3,g);box(.75,.3,.5,red,.9,1.42,-.3,g)}
+ walls.push([x-2.25,x+2.25,z-1.75,z+1.75]);
+}
+stall(-6,-52,"forge");stall(6,-52,"goods");stall(-6,-42,"food");
+function plotClear(x,z,rx,rz){return !walls.some(w=>x+rx>w[0]&&x-rx<w[1]&&z+rz>w[2]&&z-rz<w[3])&&!trees.some(p=>Math.abs(p[0]-x)<rx+2&&Math.abs(p[1]-z)<rz+2)}
+const farmSite=[[-48,28],[-52,48],[-45,-30],[-58,5],[48,35],[48,-35]].find(p=>plotClear(p[0],p[1],10,8))||[-48,28],farmX=farmSite[0],farmZ=farmSite[1];
+const farmFloor=mesh(new T.PlaneGeometry(19,15),M.soil,farmX,.035,farmZ,world);farmFloor.rotation.x=-Math.PI/2;
+for(const x of[-9.5,9.5])for(let z=-7.5;z<=7.5;z+=1.5)box(.13,.8,.13,M.wood,farmX+x,.4,farmZ+z,world);
+for(const z of[-7.5,7.5])for(let x=-9.5;x<=9.5;x+=1.5)box(.13,.8,.13,M.wood,farmX+x,.4,farmZ+z,world);
+for(let row=0;row<5;row++){const z=farmZ-5+row*2.5;box(1.05,.09,17,thatch,farmX,.08,z,world);
+ for(let col=0;col<9;col++){const x=farmX-7.8+col*1.95,zz=z+(col%2)*.18;cyl(.035,.055,.48,cropGreen,x,.34,zz,world,6);
+ for(const side of[-1,1]){const leaf=mesh(new T.ConeGeometry(.12,.55,5),cropGreen,x+side*.12,.42,zz,world);leaf.rotation.z=side*.65}}}
+box(1.1,.28,2.2,stone,farmX+8,.2,farmZ+4,world);box(.8,.12,1.8,waterBlue,farmX+8,.36,farmZ+4,world);
+const pondSite=plotClear(42,88,7,6)?[42,88]:[-42,88],pondX=pondSite[0],pondZ=pondSite[1];
+const pond=mesh(new T.CircleGeometry(5.8,32),waterBlue,pondX,.04,pondZ,world);pond.rotation.x=-Math.PI/2;pond.scale.set(1.35,.8,1);
+for(let i=0;i<18;i++){const a=i/18*Math.PI*2;cyl(.16,.2,.35,stone,pondX+Math.cos(a)*7.2,.17,pondZ+Math.sin(a)*5.7,world,7)}
+
 /* merge static meshes per material */
 world.updateMatrixWorld(true);const bins=new Map();world.traverse(o=>{if(!o.isMesh)return;const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();g.applyMatrix4(o.matrixWorld);if(!bins.has(o.material))bins.set(o.material,[]);bins.get(o.material).push(g)});
 bins.forEach((list,mat)=>{const out=new T.BufferGeometry();for(const[n,size]of[['position',3],['normal',3],['uv',2]]){const arr=new Float32Array(list.reduce((t,g)=>t+g.attributes[n].array.length,0));let at=0;list.forEach(g=>{arr.set(g.attributes[n].array,at);at+=g.attributes[n].array.length});out.setAttribute(n,new T.BufferAttribute(arr,size))}mesh(out,mat,0,0,0)});
+
+/* village NPCs with simple role-specific daily routines */
+const villageNPCs=new T.Group();scene.add(villageNPCs);
+const npcPalette=[0x713b45,0x45683d,0x425777,0x98713e,0x66527c,0x98523a,0x497276,0x786b42,0xa06a35,0x4d526b];
+const npcSkin=new T.MeshPhongMaterial({color:0xc89570}),npcHair=new T.MeshPhongMaterial({color:0x241a18}),npcDark=new T.MeshPhongMaterial({color:0x292b32});
+function createNPC(i,role,x,z){const root=new T.Group();root.position.set(x,0,z);villageNPCs.add(root);
+ const cloth=new T.MeshPhongMaterial({color:npcPalette[i]}),trim=new T.MeshPhongMaterial({color:i%2?0xd3b477:0xeee0c6});
+ const part=(geo,mat,px,py,pz,parent=root)=>{const o=new T.Mesh(geo,mat);o.position.set(px,py,pz);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o};
+ part(new T.CylinderGeometry(.22,.29,.68,8),cloth,0,1.02,0);part(new T.SphereGeometry(.22,12,10),npcSkin,0,1.55,0);
+ part(new T.SphereGeometry(.235,10,8),npcHair,0,1.69,-.025).scale.set(1,.55,1);part(new T.BoxGeometry(.44,.09,.27),trim,0,1.83,0);
+ const arms=[],legs=[];for(const s of[-1,1]){const a=new T.Group();a.position.set(s*.27,1.28,0);root.add(a);part(new T.CylinderGeometry(.065,.075,.48,7),cloth,0,-.22,0,a);part(new T.SphereGeometry(.075,8,6),npcSkin,0,-.47,.02,a);arms.push(a)}
+ for(const s of[-1,1]){const l=new T.Group();l.position.set(s*.12,.68,0);root.add(l);part(new T.CylinderGeometry(.075,.09,.48,7),npcDark,0,-.22,0,l);legs.push(l)}
+ if(role==="Blacksmith")part(new T.BoxGeometry(.08,.55,.08),npcDark,.42,1.1,.1);
+ if(role==="Farmer")part(new T.CylinderGeometry(.035,.035,.85,6),npcDark,.42,1.05,.05);
+ if(role==="Fisherman")part(new T.CylinderGeometry(.025,.025,1.4,6),npcDark,.42,1.3,-.1);
+ if(role==="Messenger")part(new T.BoxGeometry(.28,.36,.12),trim,0,1.15,-.22);
+ const home=new T.Vector3(x,0,z),route=[];
+ if(role==="Messenger")route.push(new T.Vector3(-2,0,-30),new T.Vector3(2,0,38),new T.Vector3(-2,0,78));
+ else if(role==="Children")route.push(new T.Vector3(x+2,0,z+1),new T.Vector3(x-2,0,z-1),new T.Vector3(x+1,0,z-3));
+ else if(role==="Ninja Trainees")route.push(new T.Vector3(x+1.5,0,z),new T.Vector3(x-1.5,0,z));
+ else route.push(home.clone());
+ return {root,role,home,route,arms,legs,phase:R()*6.28,target:0,speed:role==="Messenger"?1.15:role==="Children"?1:.55};
+}
+const villagers=[["Blacksmith",-6,-52],["Farmer",farmX,farmZ],["Shopkeeper",6,-52],["Elderly Villager",9,-47],["Children",7,9],["Housekeeper",11,27],["Ninja Trainees",-7,12],["Fisherman",pondX,pondZ],["Food Seller",-6,-42],["Messenger",1,-29]].map((d,i)=>createNPC(i,d[0],d[1],d[2]));
+function updateVillagers(dt,player){const night=hour>=19.5||hour<5.5;
+ villagers.forEach(n=>{const r=n.root,role=n.role;n.phase+=dt*(role==="Children"?5:role==="Ninja Trainees"?4:2);
+ const near=player.distanceTo(r.position)<3.2;let dest=n.route[n.target]||n.home;
+ if(night){dest=n.home;if(r.position.distanceTo(n.home)<.35){r.visible=false;return}else r.visible=true}else r.visible=true;
+ const dx=dest.x-r.position.x,dz=dest.z-r.position.z,dist=Math.hypot(dx,dz);let walking=false;
+ if(dist>.28&&!near){walking=true;const step=Math.min(dist,n.speed*dt);r.position.x+=dx/dist*step;r.position.z+=dz/dist*step;r.rotation.y=Math.atan2(dx,dz);if(dist<.45)n.target=(n.target+1)%n.route.length}
+ else if(!night&&role==="Messenger"&&dist<.4)n.target=(n.target+1)%n.route.length;
+ const w=Math.sin(n.phase);n.arms[0].rotation.x=0;n.arms[1].rotation.x=0;
+ if(role==="Blacksmith"){n.arms[0].rotation.x=-.5+Math.max(0,w)*1.5;n.arms[1].rotation.x=-.3}
+ else if(role==="Farmer"){n.arms[0].rotation.x=-.9+w*.18;n.arms[1].rotation.x=-.8-w*.18}
+ else if(role==="Shopkeeper"||role==="Food Seller"){n.arms[0].rotation.x=-.4+w*.25;n.arms[1].rotation.x=-.4-w*.25}
+ else if(role==="Housekeeper"){n.arms[0].rotation.x=-.9+w*.35;n.arms[1].rotation.x=-.2}
+ else if(role==="Ninja Trainees"){n.arms[0].rotation.x=-1.1+w*.7;n.arms[1].rotation.x=-1.1-w*.7}
+ else if(role==="Fisherman"){n.arms[0].rotation.x=-.9+w*.12;n.arms[1].rotation.x=-.8}
+ else if(role==="Children"){n.arms[0].rotation.x=w*.9;n.arms[1].rotation.x=-w*.9}
+ else if(role==="Messenger"){n.arms[0].rotation.x=walking?-.8:0;n.arms[1].rotation.x=walking?-.8:0}
+ else {n.arms[0].rotation.x=w*.16;n.arms[1].rotation.x=-w*.16}
+ const stride=walking?Math.sin(n.phase*2.2)*.55:role==="Children"?Math.max(0,w)*.22:0;
+ n.legs[0].rotation.x=stride;n.legs[1].rotation.x=-stride;r.position.y=walking?Math.abs(Math.sin(n.phase*2.2))*.035:Math.sin(n.phase)*.012;
+ if(near&&!night){r.rotation.y=Math.atan2(player.x-r.position.x,player.z-r.position.z);n.arms.forEach(a=>a.rotation.x=-.55)}
+ })}
+
 const fc=document.createElement('canvas');fc.width=fc.height=128;{const g=fc.getContext('2d');for(let i=0;i<70;i++){const x=20+R()*88,y=20+R()*88;g.fillStyle=`hsl(${340+R()*12},85%,${72+R()*18}%)`;for(let q=0;q<5;q++){g.beginPath();g.arc(x+Math.cos(q*1.26)*5,y+Math.sin(q*1.26)*5,4.6,0,7);g.fill()}}}
 const ft=new T.CanvasTexture(fc);ft.encoding=T.sRGBEncoding;
 const O=new T.Object3D(),bm=snowy(new T.MeshPhongMaterial({map:ft,alphaTest:.5,side:T.DoubleSide,emissive:0x2a1218})),bl=new T.InstancedMesh(new T.PlaneGeometry(1.7,1.7),bm,trees.length*45);
@@ -357,7 +429,9 @@ addEventListener('pointercancel',e=>{endJoystick(e);endCameraPointer(e)});
 onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)};
 
 /* enemies */
+const ENEMIES_ENABLED=false; // Preserve enemy systems for future missions; keep them hidden for now.
 const foes=Array.from({length:5},()=>ninja(0x4a161c,0x222222));
+foes.forEach(f=>f.visible=ENEMIES_ENABLED);
 foes.forEach(f=>{f.bar=new T.Sprite(new T.SpriteMaterial({color:0xff3020,fog:false,depthTest:false}));f.bar.position.y=2.05;f.add(f.bar)});
 /* blood: droplets + ground stains */
 const drops=[],stainM=new T.MeshBasicMaterial({color:lin(0x4a0004),transparent:true,opacity:.85,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
@@ -391,7 +465,7 @@ ren.setAnimationLoop(()=>{
  const moved=move(hero,playerVelocity.x*dt,playerVelocity.z*dt,.46);if(!moved.x)playerVelocity.x=0;if(!moved.z)playerVelocity.z=0;
  landingPulse=Math.max(0,landingPulse-dt);const squash=landingPulse>0?Math.sin((landingPulse/.22)*Math.PI)*.055:0;hero.scale.set(1+squash,1-squash,1+squash);
  hero.anim(dt,Math.hypot(playerVelocity.x,playerVelocity.z),atk);
- foes.forEach(f=>{const dx=h.x-f.position.x,dz=h.z-f.position.z,l=Math.hypot(dx,dz)||1,a=Math.atan2(dx,dz);let v=0;
+ foes.forEach(f=>{if(!ENEMIES_ENABLED)return;const dx=h.x-f.position.x,dz=h.z-f.position.z,l=Math.hypot(dx,dz)||1,a=Math.atan2(dx,dz);let v=0;
   f.stun-=dt;f.flash(Math.max(0,f.stun)*1.6);
   if(f.die>0){f.die+=dt;f.rotation.x+=f.ragdollAngular.x*dt;f.rotation.z+=f.ragdollAngular.z*dt;f.ragdollAngular.multiplyScalar(Math.exp(-4.2*dt));f.rotation.x=T.MathUtils.clamp(f.rotation.x,-1.45,1.45);f.rotation.z=T.MathUtils.clamp(f.rotation.z,-.9,.9);f.anim(dt,0,0);if(f.die>1.5)spawn(f);return}
   if(f.knockback){move(f,f.knockback.x*dt,f.knockback.z*dt,.34);f.knockback.multiplyScalar(Math.exp(-5.5*dt))}
@@ -401,10 +475,11 @@ ren.setAnimationLoop(()=>{
    else if((f.cool-=dt)<0){f.atk=1;f.cool=1.35;hp=Math.max(0,hp-10);playerVelocity.x+=dx/l*3.1;playerVelocity.z+=dz/l*3.1;jumpVelocity=Math.max(jumpVelocity,1.25);grounded=false;shake=Math.max(shake,.1);bleed(h,dx/l,dz/l,10);if(hp<=0){hp=0;over=1}}
    if(atk>0&&atk<.6&&!hit&&l<2.2&&Math.cos(a+Math.PI-hero.rotation.y)>.3){f.hp--;f.stun=.42;f.atk=0;f.cool=.9;f.knockback.set(-dx/l*4.2,0,-dz/l*4.2);bleed(f.position,-dx/l,-dz/l,f.hp?18:45);f.bar.scale.x=.2*f.hp;if(!f.hp){kills++;f.die=.01;f.ragdollAngular.set(2.6,0,(R()-.5)*2.8)}}}
   f.anim(dt,v,f.atk);f.atk-=dt*2.5});
- foes.forEach(f=>{if(f.die>0)return;const dxp=h.x-f.position.x,dzp=h.z-f.position.z,d=Math.hypot(dxp,dzp);if(d>0&&d<.78){const push=(.78-d)*.55;const sep=move(hero,dxp/d*push,dzp/d*push,.46);if(sep.x)playerVelocity.x+=dxp/d*push*5;if(sep.z)playerVelocity.z+=dzp/d*push*5}});
+ if(ENEMIES_ENABLED)foes.forEach(f=>{if(f.die>0)return;const dxp=h.x-f.position.x,dzp=h.z-f.position.z,d=Math.hypot(dxp,dzp);if(d>0&&d<.78){const push=(.78-d)*.55;const sep=move(hero,dxp/d*push,dzp/d*push,.46);if(sep.x)playerVelocity.x+=dxp/d*push*5;if(sep.z)playerVelocity.z+=dzp/d*push*5}});
+ updateVillagers(dt,h);
  gore(dt);
  if(atk>0){if(atk<.6)hit=true;atk-=dt*2.4}
- $('hud').textContent=over?`Defeated. ${kills} shadows slain.`:`Health ${hp}   Shadows slain ${kills}   ${clockText()}`;$('death').classList.toggle('show',!!over);
+ $('hud').textContent=over?`Defeated. ${kills} shadows slain.`:`Health ${hp}   ${clockText()}   Village NPCs ${villagers.filter(n=>n.root.visible).length}`;$('death').classList.toggle('show',!!over);
  env(dt,t,h);
  const horizontalDistance=cameraDistance*Math.cos(cameraPitch);
  want.set(h.x+Math.sin(yaw)*horizontalDistance,1.35+cameraDistance*Math.sin(cameraPitch)+h.y*.22,h.z+Math.cos(yaw)*horizontalDistance);
