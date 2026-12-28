@@ -294,6 +294,7 @@ function ninja(cloth,trim){
 function ronin(){
  const root=ninja(0x25304f,0x1a1a20),{hips,spine,head,aL,aR,lL,lR,sword}=root.b,C=h=>new T.MeshPhongMaterial({color:new T.Color(h).convertSRGBToLinear(),side:T.DoubleSide});
  const skin=C(0xc99470),hair=C(0x14100e),sash=C(0xa82418),straw=C(0xb89455),haori=C(0x1d2744),hak=C(0x2b2b33),trim=C(0xd9c79a);
+ root.clothMaterials.push(sash,straw,haori,hak,trim);root.clothBaseColors.push(sash.color.clone(),straw.color.clone(),haori.color.clone(),hak.color.clone(),trim.color.clone());const baseClothUpdate=root.clothUpdate;root.clothUpdate=(dt,t,speed,w)=>{baseClothUpdate(dt,t,speed,w);const wet=w===1?.3:0,snow=w===2?.18:0;root.clothMaterials.slice(2).forEach((m,i)=>m.color.copy(root.clothBaseColors[i+2]).lerp(new T.Color(0x3a3940),wet).lerp(new T.Color(0xe8e7e5),snow))};
  head.clear();const add=(g,m,p,x,y,z)=>mesh(g,m,x,y,z,p);
  add(new T.SphereGeometry(.112,20,16),skin,head,0,.1,0).scale.set(.95,1.12,1);
  add(new T.SphereGeometry(.121,18,12,0,6.3,0,1.6),hair,head,0,.12,-.012).rotation.x=-.5;
