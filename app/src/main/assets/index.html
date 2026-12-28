@@ -300,53 +300,84 @@ function ninja(cloth,trim){
  return root;
 }
 
-/* own design: wandering ronin */
+/* Celestial character pair: layered anime-inspired procedural models */
 function ronin(){
- const root=ninja(0x25304f,0x1a1a20),{hips,spine,head,aL,aR,lL,lR,sword}=root.b,C=h=>new T.MeshPhongMaterial({color:new T.Color(h).convertSRGBToLinear(),side:T.DoubleSide});
- const skin=C(0xc99470),hair=C(0x14100e),sash=C(0xa82418),straw=C(0xb89455),haori=C(0x1d2744),hak=C(0x2b2b33),trim=C(0xd9c79a);
- root.clothMaterials.push(sash,straw,haori,hak,trim);root.clothBaseColors.push(sash.color.clone(),straw.color.clone(),haori.color.clone(),hak.color.clone(),trim.color.clone());const baseClothUpdate=root.clothUpdate;root.clothUpdate=(dt,t,speed,w)=>{baseClothUpdate(dt,t,speed,w);const wet=w===1?.3:0,snow=w===2?.18:0;root.clothMaterials.slice(2).forEach((m,i)=>m.color.copy(root.clothBaseColors[i+2]).lerp(new T.Color(0x3a3940),wet).lerp(new T.Color(0xe8e7e5),snow))};
- head.clear();const add=(g,m,p,x,y,z)=>mesh(g,m,x,y,z,p);
- add(new T.SphereGeometry(.112,20,16),skin,head,0,.1,0).scale.set(.95,1.12,1);
- add(new T.SphereGeometry(.121,18,12,0,6.3,0,1.6),hair,head,0,.12,-.012).rotation.x=-.5;
- for(const x of[-.038,.038]){box(.022,.011,.01,hair,x,.11,.107,head);box(.042,.009,.01,hair,x,.135,.105,head)}
- add(new T.ConeGeometry(.018,.05,8),skin,head,0,.085,.113).rotation.x=1.4;
- add(new T.CylinderGeometry(.02,.035,.17,8),hair,head,0,.1,-.13).rotation.x=-.6;
- add(new T.ConeGeometry(.34,.15,28,1,true),straw,head,0,.27,0);
- add(new T.CylinderGeometry(.165,.175,.11,18),sash,hips,0,.09,0).scale.z=.75;
- for(const[g,d]of[[lL,-1],[lR,1]]){add(new T.CylinderGeometry(.11,.14,.5,12,1,true),hak,g[0],d*.01,-.22,0);add(new T.CylinderGeometry(.085,.11,.3,12,1,true),hak,g[1],0,-.1,0)}
- for(const g of[aL,aR]){add(new T.CylinderGeometry(.085,.13,.34,12,1,true),haori,g[0],0,-.14,0);box(.17,.04,.2,sash,0,.03,0,g[0])}
- const tail=new T.Group();hips.add(tail);tail.position.y=.08;
- add(new T.CylinderGeometry(.19,.28,.55,20,1,true,.55,5.2),haori,tail,0,-.27,0);add(new T.TorusGeometry(.28,.009,6,32,5.2),trim,tail,0,-.54,0).rotation.set(Math.PI/2,0,-1);
- for(const d of[-1,1])box(.035,.5,.02,trim,d*.075,.3,.15,spine).rotation.z=d*.2;
- const base=root.anim,tr=trail();let k=0;
- root.anim=(dt,speed,atk)=>{base(dt,speed,atk);k+=(Math.min(speed/4,1)-k)*Math.min(1,dt*6);tail.rotation.x=k*.3;tr(atk>0&&atk<.85,sword)};
+ const root=ninja(0x25304f,0x1a1a20),{hips,spine,head,aL,aR,lL,lR,sword}=root.b;
+ const C=h=>new T.MeshPhongMaterial({color:lin(h),side:T.DoubleSide,shininess: h===0xd8b86e?85:28});
+ const skin=C(0xf0c9a5),hair=C(0x563321),hairHi=C(0x80502f),white=C(0xf0eee8),navy=C(0x172a48),blue=C(0x3c77a5),gold=C(0xd8b86e),dark=C(0x17202c);
+ root.clothMaterials.push(white,navy,gold,blue);root.clothBaseColors.push(white.color.clone(),navy.color.clone(),gold.color.clone(),blue.color.clone());
+ const base=root.clothUpdate;root.clothUpdate=(dt,t,s,w)=>{base(dt,t,s,w);const wet=w===1?.24:0,snow=w===2?.15:0;root.clothMaterials.slice(2).forEach((m,i)=>m.color.copy(root.clothBaseColors[i+2]).lerp(new T.Color(0x424955),wet).lerp(new T.Color(0xe8e9ec),snow))};
+ head.clear();
+ const add=(g,m,p,x,y,z)=>mesh(g,m,x,y,z,p);
+ const ell=(p,m,x,y,z,sx,sy,sz)=>{const o=add(new T.SphereGeometry(1,24,18),m,p,x,y,z);o.scale.set(sx,sy,sz);return o};
+ const tube=(p,m,pts,r)=>{const c=new T.CatmullRomCurve3(pts.map(v=>new T.Vector3(...v)));return add(new T.TubeGeometry(c,18,r,8,false),m,p,0,0,0)};
+ // Face, jaw, ears and expressive anime eyes
+ ell(head,skin,0,.105,.005,.102,.135,.091);
+ for(const d of[-1,1]){ell(head,skin,d*.101,.09,0,.022,.035,.025);ell(head,dark,d*.041,.115,.084,.023,.014,.009);ell(head,blue,d*.041,.115,.092,.012,.012,.006);ell(head,white,d*.044,.12,.097,.004,.004,.003);tube(head,hair,[[d*.02,.151,.087],[d*.043,.16,.087],[d*.064,.151,.08]],.004)}
+ const nose=ell(head,skin,0,.083,.094,.009,.016,.01);ell(head,dark,0,.047,.087,.018,.003,.004);
+ // Tousled hair cap, swept fringe and individual locks
+ ell(head,hair,0,.205,-.008,.116,.078,.105);
+ for(let i=0;i<7;i++){const x=(i-3)*.027;const lock=add(new T.ConeGeometry(.031,.12,8),i%2?hair:hairHi,head,x,.17,.055+Math.abs(x)*.12);lock.rotation.z=-x*4;lock.rotation.x=-.25}
+ for(const d of[-1,1]){const lock=add(new T.ConeGeometry(.035,.19,9),hair,head,d*.09,.07,-.005);lock.rotation.z=-d*.18}
+ // Layered white tunic and navy shoulder mantle
+ const torso=add(new T.CylinderGeometry(.17,.205,.48,24,1,true),white,spine,0,.27,0);torso.scale.z=.77;
+ add(new T.CylinderGeometry(.205,.22,.12,24),navy,hips,0,.12,0).scale.z=.78;
+ add(new T.BoxGeometry(.11,.42,.035),navy,spine,-.075,.28,.15).rotation.z=-.12;
+ add(new T.BoxGeometry(.11,.42,.035),navy,spine,.075,.28,.15).rotation.z=.12;
+ for(const d of[-1,1]){const shoulder=ell(spine,navy,d*.19,.43,0,.115,.105,.13);shoulder.rotation.z=d*.22;add(new T.BoxGeometry(.035,.32,.025),gold,spine,d*.19,.27,.12).rotation.z=d*.15}
+ // Gold chest piping and celestial medallion
+ tube(spine,gold,[[-.09,.46,.132],[-.04,.32,.16],[0,.22,.16],[.09,.46,.132]],.008);
+ ell(spine,gold,0,.32,.17,.027,.027,.012);ell(spine,blue,0,.32,.183,.014,.014,.006);
+ // Belt and hanging layered coat tails
+ add(new T.CylinderGeometry(.205,.21,.075,24),gold,hips,0,.045,0).scale.z=.8;
+ add(new T.CylinderGeometry(.19,.29,.43,24,1,true),navy,hips,0,-.25,0).scale.z=.78;
+ for(let d of[-1,1]){const panel=add(new T.BoxGeometry(.14,.49,.035),white,hips,d*.105,-.27,.145);panel.rotation.z=d*.13;add(new T.BoxGeometry(.018,.43,.012),gold,hips,d*.105,-.27,.167)}
+ // Natural sleeves, forearms, gloves; preserve the original animated rig
+ for(const [limb,d] of[[aL,-1],[aR,1]]){const sleeve=add(new T.CylinderGeometry(.085,.12,.34,16,1,true),white,limb[0],0,-.15,0);sleeve.rotation.z=d*.12;add(new T.CylinderGeometry(.065,.075,.19,14),navy,limb[1],0,-.2,0);ell(limb[1],skin,0,-.31,.008,.047,.052,.045);add(new T.TorusGeometry(.073,.009,6,18),gold,limb[0],0,-.29,0).rotation.x=Math.PI/2}
+ for(const [leg,d] of[[lL,-1],[lR,1]]){add(new T.CylinderGeometry(.095,.075,.43,16),navy,leg[0],0,-.22,0);add(new T.CylinderGeometry(.07,.06,.36,16),white,leg[1],0,-.19,0);add(new T.CylinderGeometry(.071,.07,.07,16),gold,leg[1],0,-.08,0)}
+ // Split cape panels with gold edging and star-like shoulder clasps
+ const cape=new T.Group();spine.add(cape);cape.position.set(0,.39,-.11);
+ for(let d of[-1,1]){const p=add(new T.ConeGeometry(.22,.72,4,1,true),navy,cape,d*.16,-.35,-.015);p.rotation.z=d*.22;const edge=tube(cape,gold,[[d*.06,-.04,.02],[d*.23,-.35,.025],[d*.27,-.68,.02]],.006)}
+ const star=add(new T.OctahedronGeometry(.045,0),gold,spine,0,.49,-.13);
+ const baseAnim=root.anim,tr=trail();let sway=0;
+ root.anim=(dt,speed,atk)=>{baseAnim(dt,speed,atk);sway+=(Math.min(speed/4,1)-sway)*Math.min(1,dt*5);cape.rotation.z=Math.sin(U.time.value*2.1)*(.025+sway*.07);cape.rotation.x=Math.cos(U.time.value*1.7)*(.018+sway*.035);tr(atk>0&&atk<.85,sword)};
  return root;
 }
 function femaleRonin(){
- const root=ninja(0x7c304c,0xd6a9b8),{hips,spine,head,lL,lR}=root.b;head.clear();
- const skin=new T.MeshPhongMaterial({color:0xc99470}),hair=new T.MeshPhongMaterial({color:0x171016}),cloth=new T.MeshPhongMaterial({color:0x8f3153,side:T.DoubleSide}),trim=new T.MeshPhongMaterial({color:0xe8c4ce,side:T.DoubleSide}),stocking=new T.MeshPhongMaterial({color:0x111116}),dark=new T.MeshPhongMaterial({color:0x211a23});
- const add=(g,m,p,x,y,z)=>mesh(g,m,x,y,z,p);
- add(new T.SphereGeometry(.112,20,16),skin,head,0,.1,0).scale.set(.95,1.12,1);
- add(new T.SphereGeometry(.123,18,14,0,6.3,0,1.75),hair,head,0,.13,-.01).scale.set(1.04,1.1,1.05);
- for(const x of[-.039,.039]){add(new T.SphereGeometry(.014,10,8),dark,head,x,.11,.105);add(new T.BoxGeometry(.04,.009,.012),hair,head,x,.145,.1)}
- add(new T.ConeGeometry(.017,.045,8),skin,head,0,.075,.115).rotation.x=1.4;add(new T.BoxGeometry(.045,.009,.01),dark,head,0,.045,.108);
- for(const x of[-1,1]){const lock=add(new T.CylinderGeometry(.025,.045,.42,10),hair,head,x*.105,-.13,-.015);lock.rotation.z=x*.08}
- add(new T.SphereGeometry(.055,12,10),hair,head,0,.22,-.08);
- const top=add(new T.CylinderGeometry(.18,.2,.42,16,1,true),cloth,spine,0,.29,0);top.scale.z=.78;
- add(new T.BoxGeometry(.08,.42,.025),trim,spine,-.035,.29,.145).rotation.z=-.18;add(new T.BoxGeometry(.08,.42,.025),trim,spine,.035,.29,.145).rotation.z=.18;
- add(new T.CylinderGeometry(.155,.17,.1,16),trim,hips,0,.08,0).scale.z=.78;
- const skirt=new T.Group();hips.add(skirt);skirt.position.y=-.12;
- add(new T.CylinderGeometry(.18,.34,.38,16,1,true),cloth,skirt,0,-.18,0).scale.z=.82;
- for(let i=0;i<8;i++){const a=i*Math.PI/4,panel=add(new T.BoxGeometry(.105,.32,.018),trim,skirt,Math.sin(a)*.255,-.18,Math.cos(a)*.205);panel.rotation.y=a;panel.rotation.z=Math.sin(a)*.04}
- const socks=[];for(const leg of[lL,lR]){const upper=add(new T.CylinderGeometry(.071,.065,.43,12),stocking,leg[0],0,-.22,0);const lower=add(new T.CylinderGeometry(.055,.062,.38,12),stocking,leg[1],0,-.2,0);socks.push(upper,lower)}
- const sash=add(new T.BoxGeometry(.42,.07,.23),trim,hips,0,.06,.015);sash.rotation.z=.03;
- root.clothMaterials.push(cloth,trim,stocking);root.clothBaseColors.push(cloth.color.clone(),trim.color.clone(),stocking.color.clone());
- root.clothUpdate=(dt,t,speed,w)=>{const wet=w===1?.3:0,snow=w===2?.16:0;root.clothMaterials.forEach((m,i)=>m.color.copy(root.clothBaseColors[i]).lerp(new T.Color(0x39383d),wet).lerp(new T.Color(0xe8e7e5),snow));const sway=Math.sin(t*2.4)*(.025+Math.min(speed*.012,.09));skirt.rotation.z+=(sway-skirt.rotation.z)*Math.min(1,dt*5);skirt.rotation.x+=(Math.cos(t*1.8)*(.018+Math.min(speed*.008,.05))-skirt.rotation.x)*Math.min(1,dt*4)};
+ const root=ninja(0x7c304c,0xd6a9b8),{hips,spine,head,lL,lR,aL,aR}=root.b;head.clear();
+ const C=h=>new T.MeshPhongMaterial({color:lin(h),side:T.DoubleSide,shininess:h===0xd8b86e?85:28});
+ const skin=C(0xf0c9a5),hair=C(0x111b32),hairHi=C(0x263c5b),white=C(0xf0eee8),navy=C(0x172a48),blue=C(0x3c77a5),gold=C(0xd8b86e),dark=C(0x17202c);
+ const add=(g,m,p,x,y,z)=>mesh(g,m,x,y,z,p),ell=(p,m,x,y,z,sx,sy,sz)=>{const o=add(new T.SphereGeometry(1,24,18),m,p,x,y,z);o.scale.set(sx,sy,sz);return o};
+ const tube=(p,m,pts,r)=>{const c=new T.CatmullRomCurve3(pts.map(v=>new T.Vector3(...v)));return add(new T.TubeGeometry(c,18,r,8,false),m,p,0,0,0)};
+ // Soft anime face with matching eye geometry
+ ell(head,skin,0,.105,.005,.102,.135,.091);
+ for(const d of[-1,1]){ell(head,skin,d*.101,.09,0,.022,.035,.025);ell(head,dark,d*.041,.115,.084,.024,.014,.009);ell(head,blue,d*.041,.115,.092,.013,.013,.006);ell(head,white,d*.044,.12,.097,.004,.004,.003);tube(head,hair,[[d*.02,.151,.087],[d*.043,.16,.087],[d*.064,.151,.08]],.004)}
+ ell(head,skin,0,.083,.094,.009,.016,.01);ell(head,dark,0,.047,.087,.018,.003,.004);
+ // Long flowing hair: crown, side locks and rear layered strands
+ ell(head,hair,0,.205,-.008,.12,.082,.11);
+ for(let i=0;i<9;i++){const x=(i-4)*.023,lock=add(new T.ConeGeometry(.025,.16,8),i%3?hair:hairHi,head,x,.16,.05+Math.abs(x)*.1);lock.rotation.z=-x*3}
+ for(const d of[-1,1]){const side=add(new T.CylinderGeometry(.025,.045,.58,12,1,true),hair,head,d*.105,-.16,-.015);side.rotation.z=-d*.07;const back=add(new T.ConeGeometry(.11,.68,12,1,true),hair,head,d*.075,-.2,-.085);back.rotation.z=-d*.12}
+ // White fitted upper garment with navy collar and gold trim
+ add(new T.CylinderGeometry(.165,.195,.43,24,1,true),white,spine,0,.28,0).scale.z=.78;
+ add(new T.CylinderGeometry(.17,.19,.075,24),navy,spine,0,.48,0).scale.z=.8;
+ for(const d of[-1,1]){add(new T.BoxGeometry(.055,.37,.025),gold,spine,d*.035,.28,.15).rotation.z=d*.1;const shoulder=ell(spine,navy,d*.18,.42,0,.105,.095,.12);shoulder.rotation.z=d*.2}
+ tube(spine,gold,[[-.08,.45,.135],[0,.34,.16],[.08,.45,.135]],.007);
+ // Waist sash and flowing asymmetric skirt panels
+ add(new T.CylinderGeometry(.19,.2,.09,24),gold,hips,0,.07,0).scale.z=.8;
+ const skirt=new T.Group();hips.add(skirt);skirt.position.y=-.1;
+ add(new T.CylinderGeometry(.19,.34,.46,24,1,true),navy,skirt,0,-.22,0).scale.z=.8;
+ for(let i=0;i<10;i++){const a=i*Math.PI*2/10,d=Math.sin(a),z=Math.cos(a),panel=add(new T.BoxGeometry(.105,.49,.024),i%2?white:blue,skirt,d*.255,-.23,z*.19);panel.rotation.y=a;panel.rotation.z=d*.08;add(new T.BoxGeometry(.012,.45,.012),gold,skirt,d*.255,-.23,z*.205).rotation.y=a}
+ // Cape-like long rear panels
+ const cape=new T.Group();spine.add(cape);cape.position.set(0,.36,-.12);
+ for(const d of[-1,1]){const p=add(new T.ConeGeometry(.19,.78,4,1,true),navy,cape,d*.14,-.38,-.02);p.rotation.z=d*.18;tube(cape,gold,[[d*.05,-.02,.01],[d*.17,-.4,.02],[d*.2,-.75,.01]],.006)}
+ for(const [limb,d] of[[aL,-1],[aR,1]]){add(new T.CylinderGeometry(.085,.115,.34,16,1,true),white,limb[0],0,-.15,0);add(new T.CylinderGeometry(.065,.075,.19,14),navy,limb[1],0,-.2,0);ell(limb[1],skin,0,-.31,.008,.047,.052,.045)}
+ for(const leg of[lL,lR]){add(new T.CylinderGeometry(.09,.075,.43,16),navy,leg[0],0,-.22,0);add(new T.CylinderGeometry(.07,.06,.36,16),white,leg[1],0,-.19,0);add(new T.CylinderGeometry(.071,.07,.07,16),gold,leg[1],0,-.08,0)}
+ root.clothMaterials.push(white,navy,gold,blue);root.clothBaseColors.push(white.color.clone(),navy.color.clone(),gold.color.clone(),blue.color.clone());
+ root.clothUpdate=(dt,t,speed,w)=>{const wet=w===1?.24:0,snow=w===2?.15:0;root.clothMaterials.forEach((m,i)=>m.color.copy(root.clothBaseColors[i]).lerp(new T.Color(0x424955),wet).lerp(new T.Color(0xe8e9ec),snow));const sway=Math.sin(t*2.2)*(.025+Math.min(speed*.01,.075));skirt.rotation.z+=(sway-skirt.rotation.z)*Math.min(1,dt*4);cape.rotation.z+=(sway*.7-cape.rotation.z)*Math.min(1,dt*3)}
  return root;
 }
 const heroMale=ronin(),heroFemale=femaleRonin();let hero=heroMale;hero.position.z=14;hero.rotation.y=Math.PI;heroFemale.visible=false;
 function changeCharacter(){const p=hero.position.clone(),r=hero.rotation.y,sc=hero.scale.clone();hero.visible=false;hero=hero===heroMale?heroFemale:heroMale;hero.position.copy(p);hero.rotation.y=r;hero.scale.copy(sc);hero.visible=!firstPerson;}
-
 
 /* wind grass */
 const gg=new T.PlaneGeometry(.08,.42,1,3);gg.translate(0,.2,0);
