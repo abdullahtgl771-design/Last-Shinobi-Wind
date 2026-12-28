@@ -9,12 +9,21 @@ html,body{margin:0;height:100%;overflow:hidden;background:#141a2a;color:var(--in
 canvas{display:block;filter:contrast(1.12) saturate(1.15)}
 body::after{content:'';position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse,transparent 45%,#05060cb0)}
 #hud{position:fixed;left:12px;top:calc(10px + env(safe-area-inset-top,0px));background:var(--panel);padding:8px 12px}
-#joy,#atk{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom,0px));border-radius:50%;border:2px solid var(--ink)}
-#joy{left:20px;width:110px;height:110px}#knob{position:absolute;left:33px;top:33px;width:44px;height:44px;border-radius:50%;background:var(--ink);opacity:.6}
-#atk{right:20px;width:84px;height:84px;background:var(--red);color:var(--ink);font:18px Georgia,serif}
+#joy{position:fixed;left:22px;bottom:calc(25px + env(safe-area-inset-bottom,0px));width:110px;height:110px;border-radius:50%;border:2px solid var(--ink);background:#141a2a55}
+#knob{position:absolute;left:33px;top:33px;width:44px;height:44px;border-radius:50%;background:var(--ink);opacity:.65}
+.control{position:fixed;display:grid;place-items:center;padding:0;border-radius:50%;border:2px solid #f3e6d0aa;background:#202638a8;color:var(--ink);touch-action:none}
+.control canvas{width:70%;height:70%;pointer-events:none}
+#atk{right:26px;bottom:calc(74px + env(safe-area-inset-bottom,0px));width:88px;height:88px;background:#b9342dbd}
+#jump{right:128px;bottom:calc(142px + env(safe-area-inset-bottom,0px));width:58px;height:58px}
+#dash{right:128px;bottom:calc(70px + env(safe-area-inset-bottom,0px));width:58px;height:58px}
+#swap{right:34px;bottom:calc(182px + env(safe-area-inset-bottom,0px));width:56px;height:56px}
 </style></head><body>
 <div id="hud">Loading village</div>
-<div id="joy"><div id="knob"></div></div><button id="atk">Slash</button>
+<div id="joy"><div id="knob"></div></div>
+<button id="atk" class="control" aria-label="Attack"><canvas width="64" height="64"></canvas></button>
+<button id="jump" class="control" aria-label="Jump"><canvas width="64" height="64"></canvas></button>
+<button id="dash" class="control" aria-label="Dash"><canvas width="64" height="64"></canvas></button>
+<button id="swap" class="control" aria-label="Switch katana"><canvas width="64" height="64"></canvas></button>
 <script src="libs/three.min.js"></script>
 <div id="note" style="position:fixed;right:10px;top:110px;max-width:60%;background:var(--panel);padding:6px 10px;font-size:13px">Loading enemy models</div>
 <script src="libs/GLTFLoader.js"></script>
@@ -144,7 +153,9 @@ function ninja(cloth,trim){
  const leg=d=>{const u=B(hips,d*.095,-.02,0),l=B(u,0,-.45,0),f=B(l,0,-.43,0);skinLimb(u,l,d*.095,.93,.45,[.098,.085,.063,.07,.045]);
   mesh(new T.CylinderGeometry(.064,.048,.2,10),A,0,-.31,0,l);ball(.07,eye,0,-.01,.055,f,.85,.6,1.8);return[u,l,f]};
  const aL=arm(-1),aR=arm(1),lL=leg(-1),lR=leg(1);
- const sword=B(aR[1],0,-.31,0);box(.035,.045,.24,A,0,0,.03,sword);mesh(new T.CylinderGeometry(.055,.055,.012,12),eye,0,0,.155,sword).rotation.x=Math.PI/2;box(.012,.045,.75,steel,0,0,.54,sword);
+ const sword=B(aR[1],0,-.31,0);box(.035,.045,.24,A,0,0,.03,sword);mesh(new T.CylinderGeometry(.055,.055,.012,12),eye,0,0,.155,sword).rotation.x=Math.PI/2;box(.04,.05,.8,eye,-.17,.1,-.16,hips).rotation.x=.45;
+ const blade=box(.012,.045,.75,steel,0,0,.54,sword);let alternateKatana=false;
+ root.switchKatana=()=>{alternateKatana=!alternateKatana;blade.material.color.setHex(alternateKatana?0xc94c54:0x99a4b8)};
  box(.04,.05,.8,eye,-.17,.1,-.16,hips).rotation.x=.45;
  scene.add(root);root.rotation.order='YXZ';
  let ph=0,k=0;
@@ -254,10 +265,22 @@ function extras(dt,t,h){
 let cine=false;const bars=[0,1].map(i=>{const b=document.createElement('div');b.style.cssText=`position:fixed;left:0;right:0;${i?'bottom':'top'}:0;height:0;background:#000;transition:height .6s;pointer-events:none`;document.body.appendChild(b);return b});
 btn('Cinema',b=>{cine=!cine;b.textContent=cine?'Play':'Cinema';bars.forEach(x=>x.style.height=cine?'9vh':'0');$('joy').style.display=$('atk').style.display=cine?'none':'';jx=jy=0});
 /* input */
-const keys={};let jx=0,jy=0,yaw=0,atk=0,hit=false,hp=100,kills=0,joyId=null,drag=null,over=0;
+const keys={};let jx=0,jy=0,yaw=0,atk=0,hit=false,hp=100,kills=0,joyId=null,drag=null,over=0,jumpVelocity=0,dashTime=0;
+function drawControl(id,kind){
+ const ctx=$(id).querySelector('canvas').getContext('2d');ctx.clearRect(0,0,64,64);ctx.strokeStyle='#f3e6d0';ctx.fillStyle='#f3e6d0';ctx.lineWidth=3.8;ctx.lineCap='round';ctx.lineJoin='round';
+ const path=(pts)=>{ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke()};
+ if(kind==='attack'){path([[14,47],[46,15]]);path([[37,14],[49,12],[47,24]]);path([[10,42],[20,52]]);path([[17,36],[28,47]])}
+ if(kind==='jump'){path([[32,48],[32,18],[22,28],[32,18],[42,28]]);ctx.beginPath();ctx.arc(32,10,4,0,Math.PI*2);ctx.stroke()}
+ if(kind==='dash'){path([[8,20],[28,32],[8,44]]);path([[30,20],[50,32],[30,44]])}
+ if(kind==='swap'){path([[13,16],[48,51]]);path([[48,16],[13,51]]);path([[8,12],[18,12],[13,21]]);path([[43,43],[53,53],[43,53]])}
+}
+drawControl('atk','attack');drawControl('jump','jump');drawControl('dash','dash');drawControl('swap','swap');
 onkeydown=e=>{keys[e.code]=1;if(e.code==='Space'){e.preventDefault();slash()}};onkeyup=e=>keys[e.code]=0;
 function slash(){if(over){reset();return}if(atk<=0){atk=1;hit=false}}
 $('atk').onpointerdown=e=>{e.preventDefault();slash()};
+$('jump').onpointerdown=e=>{e.preventDefault();if(hero.position.y<=.02)jumpVelocity=5.2};
+$('dash').onpointerdown=e=>{e.preventDefault();dashTime=.28};
+$('swap').onpointerdown=e=>{e.preventDefault();hero.switchKatana?.()};
 const joy=$('joy'),knob=$('knob');
 function stick(e){const r=joy.getBoundingClientRect();let x=(e.clientX-r.left-55)/45,y=(e.clientY-r.top-55)/45,l=Math.max(1,Math.hypot(x,y));jx=x/l;jy=y/l;knob.style.transform=`translate(${jx*33}px,${jy*33}px)`}
 joy.onpointerdown=e=>{joyId=e.pointerId;joy.setPointerCapture(joyId);stick(e)};joy.onpointermove=e=>{if(e.pointerId===joyId)stick(e)};
@@ -282,7 +305,7 @@ addEventListener('pointermove',e=>{
   pinchDistance=gap;
  }else{
   yaw-=dx*.009;
-  cameraPitch=clamp(cameraPitch+dy*.0075,-.2,1.05);
+  cameraPitch=clamp(cameraPitch+dy*.0075,-.2,1.32);
  }
 });
 const endCameraPointer=e=>{
@@ -314,8 +337,11 @@ ren.setAnimationLoop(()=>{
  let ix=jx+(keys.KeyD||0)-(keys.KeyA||0),iz=jy+(keys.KeyS||0)-(keys.KeyW||0),m=Math.min(1,Math.hypot(ix,iz));
  if(over)m=0;
  const h=hero.position;
- if(m>.1){const a=Math.atan2(ix,iz)+yaw;turn(hero,a,dt);move(hero,Math.sin(a)*4.2*m*dt,Math.cos(a)*4.2*m*dt)}
- hero.anim(dt,m>.1?4.2*m:0,atk);
+ if(dashTime>0)dashTime=Math.max(0,dashTime-dt);
+ if(h.y>0||jumpVelocity>0){jumpVelocity-=13*dt;h.y+=jumpVelocity*dt;if(h.y<0){h.y=0;jumpVelocity=0}}
+ const moveSpeed=dashTime>0?8.5:4.2;
+ if(m>.1){const a=Math.atan2(ix,iz)+yaw;turn(hero,a,dt);move(hero,Math.sin(a)*moveSpeed*m*dt,Math.cos(a)*moveSpeed*m*dt)}
+ hero.anim(dt,m>.1?moveSpeed*m:0,atk);
  foes.forEach(f=>{const dx=h.x-f.position.x,dz=h.z-f.position.z,l=Math.hypot(dx,dz)||1,a=Math.atan2(dx,dz);let v=0;
   f.stun-=dt;f.flash(Math.max(0,f.stun)*1.6);
   if(f.die>0){f.die+=dt;f.rotation.x=-Math.min(1.5,f.die*f.die*7);f.anim(dt,0,0);if(f.die>1.4)spawn(f);return}
