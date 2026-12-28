@@ -164,21 +164,17 @@ function ninja(cloth,trim){
   mesh(new T.CylinderGeometry(.064,.048,.2,10),A,0,-.31,0,l);ball(.07,eye,0,-.01,.055,f,.85,.6,1.8);return[u,l,f]};
  const aL=arm(-1),aR=arm(1),lL=leg(-1),lR=leg(1);
  const sword=B(aR[1],0,-.31,0);box(.035,.045,.24,A,0,0,.03,sword);mesh(new T.CylinderGeometry(.055,.055,.012,12),eye,0,0,.155,sword).rotation.x=Math.PI/2;box(.04,.05,.8,eye,-.17,.1,-.16,hips).rotation.x=.45;
- const blade=box(.012,.045,.75,steel,0,0,.54,sword);let katanaEquipped=true;
- const fist=new T.Group();fist.position.set(0,-.31,0);aR[1].add(fist);
- const fistCore=mesh(new T.SphereGeometry(.058,12,10),A,0,0,0,fist);fistCore.scale.set(1.15,.82,1.25);
- const fistCuff=mesh(new T.CylinderGeometry(.052,.052,.09,10),A,0,-.045,0,fist);fistCuff.rotation.x=Math.PI/2;
- fist.visible=false;
- root.switchKatana=()=>{katanaEquipped=!katanaEquipped;sword.visible=katanaEquipped;fist.visible=!katanaEquipped;return katanaEquipped};
+ const blade=box(.012,.045,.75,steel,0,0,.54,sword);let alternateKatana=false;
+ root.switchKatana=()=>{alternateKatana=!alternateKatana;blade.material.color.setHex(alternateKatana?0xc94c54:0x99a4b8)};
  box(.04,.05,.8,eye,-.17,.1,-.16,hips).rotation.x=.45;
  scene.add(root);root.rotation.order='YXZ';
  let ph=0,k=0;
- root.anim=(dt,speed,atk,combo=0)=>{k+=(Math.min(speed/3,1)-k)*Math.min(1,dt*8);ph+=dt*(speed>0?2.2+speed*1.7:0);const s=Math.sin(ph),c=Math.cos(ph),t=U.time.value,br=Math.sin(t*2)*(1-k),phase=atk>0?1-atk:0,swing=atk>0?Math.sin(phase*Math.PI):0,comboYaw=[-.35,.28,.65][combo%3];
+ root.anim=(dt,speed,atk)=>{k+=(Math.min(speed/3,1)-k)*Math.min(1,dt*8);ph+=dt*(speed>0?2.2+speed*1.7:0);const s=Math.sin(ph),c=Math.cos(ph),t=U.time.value,br=Math.sin(t*2)*(1-k);
   [[lL,s,c],[lR,-s,-c]].forEach(([g,a,b])=>{const hipR=-a*.65*k,knee=(Math.max(0,b)*1.25+.12)*k+.04;g[0].rotation.x=hipR-knee*.35;g[1].rotation.x=knee;g[2].rotation.x=-(hipR+knee*.65)*.8});
   hips.position.y=.945-Math.abs(s)*.055*k+br*.006;hips.rotation.set(0,s*.13*k,c*.045*k);
-  spine.rotation.set(.04+k*.14+br*.015+(atk>0?swing*.24:0),atk>0?(atk-.5)*1.7+comboYaw*swing:-s*.24*k,-c*.04*k);head.rotation.set(-k*.1,atk>0?-(atk-.5)*.8:s*.1*k,0);
+  spine.rotation.set(.04+k*.14+br*.015,atk>0?(atk-.5)*1.7:-s*.24*k,-c*.04*k);head.rotation.set(-k*.1,atk>0?-(atk-.5)*.8:s*.1*k,0);
   aL[0].rotation.set(s*.7*k,0,-.09);aL[1].rotation.x=-.2-k*(.5+Math.max(0,-s)*.5);
-  aR[0].rotation.set(atk>0?-2.9+phase*3.1+swing*.45:-.25-s*.3*k,atk>0?comboYaw*swing:0,atk>0?-.35*swing:.12);aR[1].rotation.x=atk>0?-.15-atk*.5-swing*.45:-.75};
+  aR[0].rotation.set(atk>0?-2.7+(1-atk)*2.5:-.25-s*.3*k,0,.12);aR[1].rotation.x=atk>0?-.15-atk*.5:-.75};
  root.flash=v=>{C.emissive.setRGB(v,v*.1,v*.1);CS.emissive.copy(C.emissive)};
  root.b={hips,spine,head,aL,aR,lL,lR,sword};
  return root;
@@ -202,7 +198,7 @@ function ronin(){
  add(new T.CylinderGeometry(.19,.28,.55,20,1,true,.55,5.2),haori,tail,0,-.27,0);add(new T.TorusGeometry(.28,.009,6,32,5.2),trim,tail,0,-.54,0).rotation.set(Math.PI/2,0,-1);
  for(const d of[-1,1])box(.035,.5,.02,trim,d*.075,.3,.15,spine).rotation.z=d*.2;
  const base=root.anim,tr=trail();let k=0;
- root.anim=(dt,speed,atk,combo)=>{base(dt,speed,atk,combo);k+=(Math.min(speed/4,1)-k)*Math.min(1,dt*6);tail.rotation.x=k*.3;tr(atk>0&&atk<.85,sword)};
+ root.anim=(dt,speed,atk)=>{base(dt,speed,atk);k+=(Math.min(speed/4,1)-k)*Math.min(1,dt*6);tail.rotation.x=k*.3;tr(atk>0&&atk<.85,sword)};
  return root;
 }
 const hero=ronin();hero.position.z=14;hero.rotation.y=Math.PI;
@@ -279,7 +275,7 @@ function extras(dt,t,h){
 let cine=false;const bars=[0,1].map(i=>{const b=document.createElement('div');b.style.cssText=`position:fixed;left:0;right:0;${i?'bottom':'top'}:0;height:0;background:#000;transition:height .6s;pointer-events:none`;document.body.appendChild(b);return b});
 btn('Cinema',b=>{cine=!cine;b.textContent=cine?'Play':'Cinema';bars.forEach(x=>x.style.height=cine?'9vh':'0');$('joy').style.display=$('atk').style.display=cine?'none':'';jx=jy=0});
 /* input */
-const keys={};let jx=0,jy=0,yaw=0,atk=0,hit=false,hp=100,kills=0,joyId=null,drag=null,over=0,jumpVelocity=0,dashTime=0,comboStep=0;
+const keys={};let jx=0,jy=0,yaw=0,atk=0,hit=false,hp=100,kills=0,joyId=null,drag=null,over=0,jumpVelocity=0,dashTime=0;
 function drawControl(id,kind){
  const ctx=$(id).querySelector('canvas').getContext('2d');ctx.clearRect(0,0,64,64);
  ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#f8ead3';ctx.fillStyle='#f8ead3';
@@ -312,7 +308,7 @@ function drawControl(id,kind){
 }
 drawControl('atk','attack');drawControl('jump','jump');drawControl('dash','dash');drawControl('swap','swap');
 onkeydown=e=>{keys[e.code]=1;if(e.code==='Space'){e.preventDefault();slash()}};onkeyup=e=>keys[e.code]=0;
-function slash(){if(over)return;if(atk<=0){const target=nearestEnemy(5.8);if(target){const dx=target.position.x-hero.position.x,dz=target.position.z-hero.position.z,aim=Math.atan2(dx,dz);yaw=aim;hero.rotation.y=aim}comboStep=(comboStep+1)%3;atk=1;hit=false}}
+function slash(){if(over)return;if(atk<=0){atk=1;hit=false}}
 $('atk').onpointerdown=e=>{e.preventDefault();slash()};
 $('jump').onpointerdown=e=>{e.preventDefault();if(hero.position.y<=.02)jumpVelocity=5.2};
 $('dash').onpointerdown=e=>{e.preventDefault();dashTime=.28};
@@ -386,7 +382,7 @@ ren.setAnimationLoop(()=>{
  if(h.y>0||jumpVelocity>0){jumpVelocity-=13*dt;h.y+=jumpVelocity*dt;if(h.y<0){h.y=0;jumpVelocity=0}}
  const moveSpeed=dashTime>0?8.5:4.2;
  if(m>.1){const a=Math.atan2(ix,iz)+yaw;turn(hero,a,dt);move(hero,Math.sin(a)*moveSpeed*m*dt,Math.cos(a)*moveSpeed*m*dt)}
- hero.anim(dt,m>.1?moveSpeed*m:0,atk,comboStep);
+ hero.anim(dt,m>.1?moveSpeed*m:0,atk);
  foes.forEach(f=>{const dx=h.x-f.position.x,dz=h.z-f.position.z,l=Math.hypot(dx,dz)||1,a=Math.atan2(dx,dz);let v=0;
   f.stun-=dt;f.flash(Math.max(0,f.stun)*1.6);
   if(f.die>0){f.die+=dt;f.rotation.x=-Math.min(1.5,f.die*f.die*7);f.anim(dt,0,0);if(f.die>1.4)spawn(f);return}
