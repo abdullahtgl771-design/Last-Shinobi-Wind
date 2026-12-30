@@ -480,7 +480,64 @@ new T.FBXLoader().load('models/Paladin%20WProp%20J%20Nordstrom.fbx',model=>{
  const qEuler=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z));
  const setBone=(name,x,y,z)=>{(bones[name]||[]).forEach(b=>b.quaternion.copy(restPose.get(b).q).multiply(qEuler(x,y,z)))};
  let phase=0,blend=0;
- heroMale.anim=(dt,speed,atk)=>{
+ /* Run animations from the user's FBX files: Slow Run on joystick move,
+    Fast Run while joystick + run/dash button. Retargeted like the death
+    clip, hips forward travel stripped so the character runs in place. */
+ const runClips={slow:null,fast:null};
+ const normalizeBone=n=>String(n||'').split('|').pop().replace(/mixamorig:?/ig,'mixamorig').replace(/:/g,'').toLowerCase();
+ function retargetRun(source,clip){
+  const tracks=[],srcBones=new Map(),dstBones=new Map();
+  source.traverse(o=>{if(o.isBone)srcBones.set(normalizeBone(o.name),o)});
+  model.traverse(o=>{if(o.isBone&&!dstBones.has(normalizeBone(o.name)))dstBones.set(normalizeBone(o.name),o)});
+  for(const track of clip.tracks){
+   const dot=track.name.lastIndexOf('.');if(dot<1)continue;
+   const key=normalizeBone(track.name.slice(0,dot)),property=track.name.slice(dot+1);
+   const src=srcBones.get(key),dst=dstBones.get(key);
+   if(!src||!dst)continue;
+   if(property==='quaternion'){
+    const sourceRest=src.quaternion.clone(),targetRest=restPose.get(dst).q.clone(),values=Float32Array.from(track.values);
+    const animated=new T.Quaternion(),delta=new T.Quaternion();
+    for(let i=0;i<values.length;i+=4){
+     animated.fromArray(track.values,i);
+     delta.copy(sourceRest).invert().multiply(animated);
+     targetRest.clone().multiply(delta).toArray(values,i);
+    }
+    tracks.push(new T.QuaternionKeyframeTrack(dst.name+'.quaternion',track.times,values));
+   }else if(property==='position'&&/hips$/i.test(key)){
+    const startY=track.values[1],targetRest=restPose.get(dst).p.clone(),values=new Float32Array(track.values.length);
+    for(let i=0;i<values.length;i+=3){
+     values[i]=targetRest.x;
+     values[i+1]=targetRest.y+(track.values[i+1]-startY);
+     values[i+2]=targetRest.z;
+    }
+    tracks.push(new T.VectorKeyframeTrack(dst.name+'.position',track.times,values));
+   }
+  }
+  return {clip:new T.AnimationClip(clip.name,clip.duration,tracks),time:0,weight:0};
+ }
+ [['slow','models/Slow%20Run.fbx'],['fast','models/Fast%20Run.fbx']].forEach(([kind,url])=>{
+  new T.FBXLoader().load(url,obj=>{
+   const clip=(obj.animations||[]).find(c=>c.tracks.length>0);
+   if(clip){runClips[kind]=retargetRun(obj,clip);console.info(kind,'run clip mapped tracks:',runClips[kind].clip.tracks.length,'of',clip.tracks.length)}
+  },undefined,e=>console.error(kind,'run FBX failed:',e));
+ });
+ const runQ=new T.Quaternion(),runV=new T.Vector3();
+ function applyRun(rc,dt,rate,weight){
+  rc.time=(rc.time+dt*rate)%rc.clip.duration;
+  for(const track of rc.clip.tracks){
+   const dot=track.name.lastIndexOf('.');
+   const list=bones[track.name.slice(0,dot)];
+   if(!list)continue;
+   if(track.name.endsWith('.quaternion')){
+    sampleTrack(track,rc.time,runQ);
+    list.forEach(b=>b.quaternion.slerp(runQ,weight));
+   }else if(track.name.endsWith('.position')){
+    sampleTrack(track,rc.time,runV);
+    list.forEach(b=>b.position.lerp(runV,weight));
+   }
+  }
+ }
+ heroMale.anim=(dt,speed,atk,dashing)=>{
   if(heroMale.isDead){updateDeathPose(heroMale,dt);return}
   blend+=(Math.min(speed/3.4,1)-blend)*Math.min(1,dt*8);
   phase+=dt*(speed>.15?2.1+speed*1.55:0);
@@ -500,6 +557,17 @@ new T.FBXLoader().load('models/Paladin%20WProp%20J%20Nordstrom.fbx',model=>{
   setBone('mixamorigSpine1',.03+k*.06,-slash*.35,0);
   setBone('mixamorigHead',-k*.06,slash*.3,0);
   model.position.y=baseY+Math.abs(sn)*.035*k;
+  /* joystick move -> Slow Run, joystick + run/dash -> Fast Run */
+  const moving=speed>.4&&!attacking;
+  const targets={slow:moving&&!dashing?1:0,fast:moving&&dashing?1:0};
+  for(const kind of['slow','fast']){
+   const rc=runClips[kind];if(!rc)continue;
+   rc.weight+=(targets[kind]-rc.weight)*Math.min(1,dt*7);
+   if(rc.weight>.01){
+    const rate=kind==='slow'?T.MathUtils.clamp(speed/4.2,.55,1.25):T.MathUtils.clamp(speed/8.5,.7,1.15);
+    applyRun(rc,dt,rate,Math.min(1,rc.weight));
+   }
+  }
  };
  heroMale.playDeath=()=>{
   if(heroMale.isDead)return;
@@ -817,7 +885,7 @@ ren.setAnimationLoop(()=>{
  playerVelocity.x+=(targetX-playerVelocity.x)*blend;playerVelocity.z+=(targetZ-playerVelocity.z)*blend;
  const moved=move(hero,playerVelocity.x*dt,playerVelocity.z*dt,.46);if(!moved.x)playerVelocity.x=0;if(!moved.z)playerVelocity.z=0;
  if(landingDust.material.opacity>0){landingDust.material.opacity=Math.max(0,landingDust.material.opacity-dt*.55);landingDust.scale.addScalar(dt*1.35)}
- hero.anim(dt,Math.hypot(playerVelocity.x,playerVelocity.z),atk);
+ hero.anim(dt,Math.hypot(playerVelocity.x,playerVelocity.z),atk,dashTime>0);
  foes.forEach(f=>{if(!ENEMIES_ENABLED)return;const dx=h.x-f.position.x,dz=h.z-f.position.z,l=Math.hypot(dx,dz)||1,a=Math.atan2(dx,dz);let v=0;
   f.stun-=dt;f.flash(Math.max(0,f.stun)*1.6);
   if(f.die>0){f.die+=dt;f.rotation.x+=f.ragdollAngular.x*dt;f.rotation.z+=f.ragdollAngular.z*dt;f.ragdollAngular.multiplyScalar(Math.exp(-4.2*dt));f.rotation.x=T.MathUtils.clamp(f.rotation.x,-1.45,1.45);f.rotation.z=T.MathUtils.clamp(f.rotation.z,-.9,.9);f.anim(dt,0,0);if(f.die>(sharedDeathClip?.duration||2.2))spawn(f);return}
