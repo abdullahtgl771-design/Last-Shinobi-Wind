@@ -309,7 +309,7 @@ function retargetDeathClip(source,target){
    const hipsScale=targetRest.length()>.01?targetRest.length()/sourceStart.length():1;
    for(let i=0;i<values.length;i+=3){
     const animated=new T.Vector3().fromArray(track.values,i);
-    animated.sub(sourceStart).multiplyScalar(hipsScale).add(targetRest).toArray(values,i);
+    animated.sub(sourceStart).multiplyScalar(hipsScale).toArray(values,i);
    }
    tracks.push(new T.VectorKeyframeTrack(dst.name+'.position',track.times,values));
   }
@@ -324,8 +324,8 @@ function bindDeath(root){
  const clip=retargetDeathClip(sharedDeathSource,target);
  if(!clip.tracks.length){console.warn('Death clip has no matching bones for',root);return}
  root.deathClip=clip;root.deathBoundTarget=target;
- root.deathBones=new Map();
- target.traverse(o=>{if(o.isBone){if(!root.deathBones.has(o.name))root.deathBones.set(o.name,[]);root.deathBones.get(o.name).push(o)}});
+ root.deathBones=new Map();root.deathRest=new Map();
+ target.traverse(o=>{if(o.isBone){if(!root.deathBones.has(o.name))root.deathBones.set(o.name,[]);root.deathBones.get(o.name).push(o);root.deathRest.set(o,o.position.clone())}});
  root.deathAction={reset(){},play(){},stop(){}};
 }
 const _sq1=new T.Quaternion(),_sq2=new T.Quaternion(),_sv1=new T.Vector3(),_sv2=new T.Vector3();
@@ -354,7 +354,7 @@ function updateDeathPose(root,dt){
   const bones=root.deathBones.get(track.name.slice(0,dot));
   if(!bones)continue;
   if(track.name.endsWith('.quaternion')){sampleTrack(track,t,q);bones.forEach(b=>b.quaternion.copy(q))}
-  else if(track.name.endsWith('.position')){sampleTrack(track,t,v);bones.forEach(b=>b.position.copy(v))}
+  else if(track.name.endsWith('.position')){sampleTrack(track,t,v);bones.forEach(b=>{const r=root.deathRest&&root.deathRest.get(b);if(r)b.position.copy(r).add(v);else b.position.copy(v)})}
  }
 }
 /* skinned ninja: smooth joints, about 1.75 m */
@@ -529,11 +529,11 @@ new T.FBXLoader().load('models/Paladin%20WProp%20J%20Nordstrom.fbx',model=>{
     }
     tracks.push(new T.QuaternionKeyframeTrack(dst.name+'.quaternion',track.times,values));
    }else if(property==='position'&&/hips$/i.test(key)){
-    const startY=track.values[1],targetRest=restPose.get(dst).p.clone(),values=new Float32Array(track.values.length);
+    const startY=track.values[1],values=new Float32Array(track.values.length);
     for(let i=0;i<values.length;i+=3){
-     values[i]=targetRest.x;
-     values[i+1]=targetRest.y+(track.values[i+1]-startY);
-     values[i+2]=targetRest.z;
+     values[i]=0;
+     values[i+1]=track.values[i+1]-startY;
+     values[i+2]=0;
     }
     tracks.push(new T.VectorKeyframeTrack(dst.name+'.position',track.times,values));
    }
@@ -558,7 +558,7 @@ new T.FBXLoader().load('models/Paladin%20WProp%20J%20Nordstrom.fbx',model=>{
     list.forEach(b=>b.quaternion.slerp(runQ,weight));
    }else if(track.name.endsWith('.position')){
     sampleTrack(track,rc.time,runV);
-    list.forEach(b=>b.position.lerp(runV,weight));
+    list.forEach(b=>{const r=restPose.get(b);if(r)b.position.lerp(_sv1.copy(r.p).add(runV),weight)});
    }
   }
  }
