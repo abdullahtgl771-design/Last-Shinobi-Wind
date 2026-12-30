@@ -580,9 +580,121 @@ function reflect(){RU.wet.value+=((weather==1?1:0)-RU.wet.value)*.03;if(RU.wet.v
 const beams=lights.map(()=>{const m=new T.Mesh(new T.ConeGeometry(1.7,2.9,20,1,true),new T.MeshBasicMaterial({color:0xff9a48,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));scene.add(m);return m});
 /* Sakura petals are the only falling foliage; each landing is retained under a Sakura tree. */
 function extras(dt,t,h){
+ updateRealism(dt,t,h);
  beams.forEach((b,i)=>{b.position.set(lights[i].position.x,1.45,lights[i].position.z);b.material.opacity=lights[i].intensity*(weather?.035:.018)});
  mist.forEach(m=>m.visible=weather===3||weather===1||hour<8.5||hour>17);
 }
+
+/* ===== Realism pass (from realistic.txt): light, ground, detail, camera ===== */
+/* 7: environment reflections generated in code (gradient sky equirect) */
+(function(){
+ const c=document.createElement('canvas');c.width=512;c.height=256;const g=c.getContext('2d');
+ const grad=g.createLinearGradient(0,0,0,256);
+ grad.addColorStop(0,'#2a3560');grad.addColorStop(.42,'#8fa3c8');grad.addColorStop(.52,'#f2c184');
+ grad.addColorStop(.58,'#6a5a48');grad.addColorStop(1,'#241c16');
+ g.fillStyle=grad;g.fillRect(0,0,512,256);
+ const sun=g.createRadialGradient(360,128,2,360,128,90);
+ sun.addColorStop(0,'rgba(255,230,190,1)');sun.addColorStop(.25,'rgba(255,180,110,.55)');sun.addColorStop(1,'rgba(255,180,110,0)');
+ g.fillStyle=sun;g.fillRect(0,0,512,256);
+ const tex=new T.CanvasTexture(c);tex.mapping=T.EquirectangularReflectionMapping;tex.encoding=T.sRGBEncoding;
+ scene.environment=tex;
+})();
+/* 65: far mountain layers so the world feels big */
+(function(){
+ const mk=(radius,hgt,color,seedOff)=>{
+  const shape=new T.Shape();shape.moveTo(-radius,0);
+  let sd=seedOff;const rr=()=>(sd=sd*16807%2147483647)/2147483647;
+  for(let x=-radius;x<=radius;x+=radius/14)shape.lineTo(x,hgt*(.45+rr()*.75));
+  shape.lineTo(radius,0);shape.closePath();
+  const m=new T.Mesh(new T.ShapeGeometry(shape),new T.MeshBasicMaterial({color,fog:true}));
+  return m;
+ };
+ for(let i=0;i<4;i++){
+  const a=i*Math.PI/2;
+  const far=mk(260,46,0x39415e,11+i*7);far.position.set(Math.sin(a)*215,0,Math.cos(a)*215);far.rotation.y=a+Math.PI;scene.add(far);
+  const near=mk(230,30,0x2b3049,31+i*13);near.position.set(Math.sin(a+.4)*185,0,Math.cos(a+.4)*185);near.rotation.y=a+.4+Math.PI;scene.add(near);
+ }
+})();
+/* 43+51+59: dirt patches, gravel stones, leaf litter near walls (instanced) */
+(function(){
+ const dummy=new T.Object3D();
+ const patch=new T.InstancedMesh(new T.CircleGeometry(1,18),new T.MeshBasicMaterial({color:0x1e1a14,transparent:true,opacity:.32,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),130);
+ for(let i=0;i<130;i++){dummy.position.set(R()*220-110,.028,R()*220-110);dummy.rotation.set(-Math.PI/2,0,R()*6.3);dummy.scale.set(.8+R()*2.6,.8+R()*1.8,1);dummy.updateMatrix();patch.setMatrixAt(i,dummy.matrix)}
+ patch.instanceMatrix.needsUpdate=true;scene.add(patch);
+ const gravel=new T.InstancedMesh(new T.DodecahedronGeometry(.07,0),new T.MeshPhongMaterial({color:0x7a766e}),700);
+ for(let i=0;i<700;i++){const onRoad=R()<.55;dummy.position.set(onRoad?R()*7-3.5:R()*200-100,.035,R()*220-110);dummy.rotation.set(R()*3,R()*3,R()*3);dummy.scale.setScalar(.5+R()*1.5);dummy.updateMatrix();gravel.setMatrixAt(i,dummy.matrix)}
+ gravel.instanceMatrix.needsUpdate=true;gravel.castShadow=false;gravel.receiveShadow=true;scene.add(gravel);
+ const litter=new T.InstancedMesh(new T.PlaneGeometry(.22,.15),new T.MeshPhongMaterial({color:0x8a6a42,side:T.DoubleSide}),500);
+ for(let i=0;i<500;i++){const w=walls[(R()*walls.length)|0];dummy.position.set(w? (R()<.5?w[0]-R()*1.2:w[1]+R()*1.2):R()*40-20,.04,w?R()*(w[3]-w[2])+w[2]:R()*40-20);dummy.rotation.set(-Math.PI/2,0,R()*6.3);dummy.scale.setScalar(.7+R());dummy.updateMatrix();litter.setMatrixAt(i,dummy.matrix)}
+ litter.instanceMatrix.needsUpdate=true;scene.add(litter);
+})();
+/* 16: layered drifting clouds */
+const cloudSprites=[];
+(function(){
+ const c=document.createElement('canvas');c.width=256;c.height=128;const g=c.getContext('2d');
+ for(let i=0;i<26;i++){const x=40+R()*176,y=45+R()*40,r=18+R()*30;const gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(255,255,255,.20)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+ const tex=new T.CanvasTexture(c);
+ for(let i=0;i<14;i++){const m=new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,opacity:.5,depthWrite:false,fog:false}));m.scale.set(60+R()*70,16+R()*14,1);m.position.set(R()*320-160,55+R()*35,R()*320-160);scene.add(m);cloudSprites.push(m)}
+})();
+/* 24: distant birds */
+const birds=[];
+(function(){
+ const mat=new T.LineBasicMaterial({color:0x1c2030,transparent:true,opacity:.75});
+ for(let i=0;i<7;i++){
+  const g=new T.BufferGeometry().setFromPoints([new T.Vector3(-.9,.25,0),new T.Vector3(0,0,0),new T.Vector3(.9,.25,0)]);
+  const b=new T.Line(g,mat);b.position.set(R()*160-80,26+R()*14,R()*160-80);scene.add(b);
+  birds.push({m:b,a:R()*6.3,speed:2.2+R()*1.6,ph:R()*6.3});
+ }
+})();
+/* 20: floating dust motes */
+const motes=(function(){
+ const n=260,pos=new Float32Array(n*3);
+ for(let i=0;i<n;i++){pos[i*3]=R()*44-22;pos[i*3+1]=.3+R()*3.4;pos[i*3+2]=R()*44-22}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+ const m=new T.Points(g,new T.PointsMaterial({color:0xffe2b0,size:.035,transparent:true,opacity:.55,depthWrite:false}));
+ m.frustumCulled=false;scene.add(m);return m;
+})();
+/* 5: contact shadows under player and enemies */
+const contactShadows=[];
+(function(){
+ const mat=new T.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.34,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
+ for(let i=0;i<8;i++){const m=new T.Mesh(new T.CircleGeometry(.42,20),mat);m.rotation.x=-Math.PI/2;m.position.y=.032;scene.add(m);contactShadows.push(m)}
+})();
+/* 19: rain splash rings */
+const splashes=[];
+(function(){
+ const geo=new T.RingGeometry(.05,.075,14),mat=new T.MeshBasicMaterial({color:0xcfe0f2,transparent:true,opacity:.5,depthWrite:false,side:T.DoubleSide});
+ for(let i=0;i<46;i++){const m=new T.Mesh(geo,mat.clone());m.rotation.x=-Math.PI/2;m.position.y=.04;m.visible=false;scene.add(m);splashes.push({m,life:R()})}
+})();
+/* 80+83: dust puffs from feet, dash and hits */
+const dustPuffs=[];
+function puff(x,y,z,big){
+ const m=sprite(0xcbb894,0,big?1.1:.55,x,y,z);
+ dustPuffs.push({m,life:0,big:!!big});
+}
+let stepTimer=0;
+
+/* 93: light film grain */
+const grainDiv=document.createElement('div');
+grainDiv.style.cssText='position:fixed;inset:-40px;pointer-events:none;z-index:5;opacity:.05;background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27120%27 height=%27120%27%3E%3Cfilter id=%27n%27%3E%3CfeTurbulence baseFrequency=%27.9%27 numOctaves=%272%27/%3E%3C/filter%3E%3Crect width=%27120%27 height=%27120%27 filter=%27url(%23n)%27/%3E%3C/svg%3E")';
+document.body.appendChild(grainDiv);
+let grainTimer=0;
+function updateRealism(dt,t,h){
+ cloudSprites.forEach((m,i)=>{m.position.x+=dt*(.7+i%3*.35);if(m.position.x>190)m.position.x=-190;m.material.opacity=.16+Math.max(0,1-Math.abs(hour-12)/9)*.4});
+ birds.forEach(b=>{b.a+=dt*.02;b.m.position.x+=Math.cos(b.a)*b.speed*dt;b.m.position.z+=Math.sin(b.a)*b.speed*dt;b.m.position.y+=Math.sin(t*2+b.ph)*dt*.6;b.m.rotation.y=-b.a;b.m.scale.y=1+Math.sin(t*7+b.ph)*.55;if(Math.abs(b.m.position.x)>150||Math.abs(b.m.position.z)>150){b.m.position.x*=-.9;b.m.position.z*=-.9}});
+ motes.position.set(h.x,Math.sin(t*.4)*.15,h.z);motes.rotation.y=t*.014;
+ const actors=[hero,...foes];
+ contactShadows.forEach((m,i)=>{const a=actors[i];if(!a||a.visible===false){m.visible=false;return}m.visible=true;m.position.x=a.position.x;m.position.z=a.position.z;const air=Math.max(0,a.position.y||0);const sc=Math.max(.45,1-air*.22);m.scale.set(sc,sc,1);m.material.opacity=.34*Math.max(.3,1-air*.3)});
+ const raining=weather===1;
+ splashes.forEach(sp=>{sp.m.visible=raining;if(!raining)return;sp.life+=dt*2.6;if(sp.life>=1){sp.life=0;sp.m.position.x=h.x+R()*26-13;sp.m.position.z=h.z+R()*26-13}const sc=.5+sp.life*2.4;sp.m.scale.set(sc,sc,1);sp.m.material.opacity=.5*(1-sp.life)});
+ const speed=Math.hypot(playerVelocity.x,playerVelocity.z);
+ stepTimer-=dt;
+ if(grounded&&speed>2.2&&stepTimer<=0){stepTimer=dashTime>0?.07:.24;puff(h.x,.14,h.z,dashTime>0)}
+ for(let i=dustPuffs.length;i--;){const p=dustPuffs[i];p.life+=dt;p.m.position.y+=dt*.35;const sc=(p.big?1.1:.55)+p.life*1.5;p.m.scale.set(sc,sc*.62,1);p.m.material.opacity=.26*Math.max(0,1-p.life/.8);if(p.life>.8){scene.remove(p.m);p.m.material.dispose();dustPuffs.splice(i,1)}}
+ grainTimer-=dt;
+ if(grainTimer<=0){grainTimer=.09;grainDiv.style.transform=`translate(${(R()*24-12)|0}px,${(R()*24-12)|0}px)`}
+}
+
 /* camera and character controls replace the old Cinema/Play toggle */
 /* input */
 const keys={};let jx=0,jy=0,yaw=0,atk=0,hit=false,hp=200,kills=0,joyId=null,drag=null,over=0,deathReveal=0,jumpVelocity=0,dashTime=0,grounded=true;const MAX_HP=200;
