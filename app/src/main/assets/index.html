@@ -289,7 +289,7 @@ function retargetDeathClip(source,target){
  const tracks=[],normalizeName=n=>String(n||'').split('|').pop().replace(/mixamorig:?/ig,'mixamorig').replace(/:/g,'').toLowerCase();
  const sourceBones=sourceBoneMap(source,normalizeName),targetBones=new Map();
  target.traverse(o=>{if(o.isBone)targetBones.set(normalizeName(o.name),o)});
- source.updateMatrixWorld(true);target.updateMatrixWorld(true);
+ target.updateMatrixWorld(true);
  for(const track of sharedDeathClip.tracks){
   const dot=track.name.lastIndexOf('.');if(dot<1)continue;
   const key=normalizeName(track.name.slice(0,dot)),property=track.name.slice(dot+1);
