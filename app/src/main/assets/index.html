@@ -585,7 +585,7 @@ function extras(dt,t,h){
  mist.forEach(m=>m.visible=weather===3||weather===1||hour<8.5||hour>17);
 }
 
-/* ===== Realism pass (from realistic.txt): light, ground, detail, camera ===== */
+/* ===== Realism pass v1 (from realistic.txt): light, ground, detail, camera ===== */
 /* 7: environment reflections generated in code (gradient sky equirect) */
 (function(){
  const c=document.createElement('canvas');c.width=512;c.height=256;const g=c.getContext('2d');
