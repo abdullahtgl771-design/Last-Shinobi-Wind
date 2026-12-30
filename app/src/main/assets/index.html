@@ -44,7 +44,7 @@ const T=THREE,R=Math.random,$=id=>document.getElementById(id);
 const ren=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 ren.outputEncoding=T.sRGBEncoding;ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=.95;
 const lin=h=>new T.Color(h).convertSRGBToLinear();
-onerror=m=>{document.getElementById('hud').textContent='Error: '+m};
+onerror=m=>{const n=document.getElementById('note');if(n){n.textContent='Error: '+m;n.style.display='block'}};
 ren.setPixelRatio(Math.min(devicePixelRatio,1.5));ren.setSize(innerWidth,innerHeight);
 ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;document.body.prepend(ren.domElement);
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(48,innerWidth/innerHeight,.1,400);
@@ -1110,7 +1110,7 @@ function move(o,dx,dz,r=.32){const p=o.position,free=(x,z)=>Math.abs(x)<235-r&&M
 const turn=(o,a,dt)=>{o.rotation.y+=Math.atan2(Math.sin(a-o.rotation.y),Math.cos(a-o.rotation.y))*Math.min(1,dt*10)};
 
 const clock=new T.Clock(),look=new T.Vector3(),want=new T.Vector3();cam.position.set(14,9,30);
-ren.setAnimationLoop(()=>{
+ren.setAnimationLoop(()=>{try{
  const dt=Math.min(clock.getDelta(),.05),t=U.time.value+=dt;
  let ix=jx+(keys.KeyD||0)-(keys.KeyA||0),iz=jy+(keys.KeyS||0)-(keys.KeyW||0),m=Math.min(1,Math.hypot(ix,iz));
  if(over)m=0;
@@ -1151,7 +1151,7 @@ ren.setAnimationLoop(()=>{
  cam.position.lerp(want,1-Math.exp(-dt*(t<3?1.3:5)));shake=Math.max(0,shake-dt*.5);if(dashTime>0)shake=Math.max(shake,.018);cam.position.x+=(R()-.5)*shake;cam.position.y+=(R()-.5)*shake;
  cam.lookAt(look);
  reflect();ren.render(scene,cam);
-});
+}catch(e){const n=$('note');if(n&&n.dataset.err!==e.message){n.dataset.err=e.message;n.textContent='Error: '+e.message;n.style.display='block'}try{ren.render(scene,cam)}catch(_){}}});
 
 /* real rigged human (Mixamo soldier from the three.js examples) + katana */
 function katana(){
