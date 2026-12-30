@@ -260,10 +260,34 @@ bl.castShadow=true;bl.frustumCulled=false;scene.add(bl);
 
 /* Retarget the Mixamo death clip onto this game's simplified Mixamo-named rig. */
 let sharedDeathClip=null,sharedDeathSource=null;const deathTargets=[];
+/* Animation clips ship as small JSON extracted from the FBX files: parsing
+   the full FBX (each carries a 147k-vertex mesh) froze the game on phone. */
+function loadClipJSON(url,cb){
+ new T.FileLoader().load(url,text=>{
+  try{
+   const d=JSON.parse(text);
+   const tracks=d.tracks.map(t=>t.name.endsWith('.quaternion')
+    ?new T.QuaternionKeyframeTrack(t.name,t.times,t.values)
+    :new T.VectorKeyframeTrack(t.name,t.times,t.values));
+   cb({bones:d.bones},new T.AnimationClip(d.name,d.duration,tracks));
+  }catch(e){console.error('clip JSON parse failed',url,e)}
+ },undefined,e=>console.error('clip JSON load failed',url,e));
+}
+function sourceBoneMap(source,normalizeName){
+ const map=new Map();
+ if(source&&source.bones){
+  for(const name in source.bones){
+   const b=source.bones[name];
+   map.set(normalizeName(name),{quaternion:new T.Quaternion().fromArray(b.q),position:new T.Vector3().fromArray(b.p)});
+  }
+ }else if(source){
+  source.traverse(o=>{if(o.isBone)map.set(normalizeName(o.name),o)});
+ }
+ return map;
+}
 function retargetDeathClip(source,target){
  const tracks=[],normalizeName=n=>String(n||'').split('|').pop().replace(/mixamorig:?/ig,'mixamorig').replace(/:/g,'').toLowerCase();
- const sourceBones=new Map(),targetBones=new Map();
- source.traverse(o=>{if(o.isBone)sourceBones.set(normalizeName(o.name),o)});
+ const sourceBones=sourceBoneMap(source,normalizeName),targetBones=new Map();
  target.traverse(o=>{if(o.isBone)targetBones.set(normalizeName(o.name),o)});
  source.updateMatrixWorld(true);target.updateMatrixWorld(true);
  for(const track of sharedDeathClip.tracks){
@@ -304,19 +328,21 @@ function bindDeath(root){
  target.traverse(o=>{if(o.isBone){if(!root.deathBones.has(o.name))root.deathBones.set(o.name,[]);root.deathBones.get(o.name).push(o)}});
  root.deathAction={reset(){},play(){},stop(){}};
 }
+const _sq1=new T.Quaternion(),_sq2=new T.Quaternion(),_sv1=new T.Vector3(),_sv2=new T.Vector3();
 function sampleTrack(track,t,out){
  const times=track.times,values=track.values,size=track.getValueSize();
  if(t<=times[0])return out.fromArray(values,0);
  const last=times.length-1;
  if(t>=times[last])return out.fromArray(values,last*size);
- let i=0;while(i<last&&times[i+1]<t)i++;
- const f=(t-times[i])/(times[i+1]-times[i]);
+ let lo=0,hi=last;
+ while(hi-lo>1){const mid=(lo+hi)>>1;if(times[mid]<=t)lo=mid;else hi=mid}
+ const f=(t-times[lo])/(times[hi]-times[lo]);
  if(track.isQuaternionKeyframeTrack){
-  const a=new T.Quaternion().fromArray(values,i*size),b=new T.Quaternion().fromArray(values,(i+1)*size);
-  return out.copy(a).slerp(b,f);
+  _sq1.fromArray(values,lo*size);_sq2.fromArray(values,hi*size);
+  return out.copy(_sq1).slerp(_sq2,f);
  }
- const a=new T.Vector3().fromArray(values,i*size),b=new T.Vector3().fromArray(values,(i+1)*size);
- return out.copy(a).lerp(b,f);
+ _sv1.fromArray(values,lo*size);_sv2.fromArray(values,hi*size);
+ return out.copy(_sv1).lerp(_sv2,f);
 }
 function updateDeathPose(root,dt){
  root.deathElapsed=(root.deathElapsed||0)+dt;
@@ -486,8 +512,7 @@ new T.FBXLoader().load('models/Paladin%20WProp%20J%20Nordstrom.fbx',model=>{
  const runClips={slow:null,fast:null};
  const normalizeBone=n=>String(n||'').split('|').pop().replace(/mixamorig:?/ig,'mixamorig').replace(/:/g,'').toLowerCase();
  function retargetRun(source,clip){
-  const tracks=[],srcBones=new Map(),dstBones=new Map();
-  source.traverse(o=>{if(o.isBone)srcBones.set(normalizeBone(o.name),o)});
+  const tracks=[],srcBones=sourceBoneMap(source,normalizeBone),dstBones=new Map();
   model.traverse(o=>{if(o.isBone&&!dstBones.has(normalizeBone(o.name)))dstBones.set(normalizeBone(o.name),o)});
   for(const track of clip.tracks){
    const dot=track.name.lastIndexOf('.');if(dot<1)continue;
@@ -515,11 +540,11 @@ new T.FBXLoader().load('models/Paladin%20WProp%20J%20Nordstrom.fbx',model=>{
   }
   return {clip:new T.AnimationClip(clip.name,clip.duration,tracks),time:0,weight:0};
  }
- [['slow','models/Slow%20Run.fbx'],['fast','models/Fast%20Run.fbx']].forEach(([kind,url])=>{
-  new T.FBXLoader().load(url,obj=>{
-   const clip=(obj.animations||[]).find(c=>c.tracks.length>0);
-   if(clip){runClips[kind]=retargetRun(obj,clip);console.info(kind,'run clip mapped tracks:',runClips[kind].clip.tracks.length,'of',clip.tracks.length)}
-  },undefined,e=>console.error(kind,'run FBX failed:',e));
+ [['slow','models/slow-run.json'],['fast','models/fast-run.json']].forEach(([kind,url])=>{
+  loadClipJSON(url,(source,clip)=>{
+   runClips[kind]=retargetRun(source,clip);
+   console.info(kind,'run clip mapped tracks:',runClips[kind].clip.tracks.length,'of',clip.tracks.length);
+  });
  });
  const runQ=new T.Quaternion(),runV=new T.Vector3();
  function applyRun(rc,dt,rate,weight){
@@ -935,5 +960,5 @@ function trail(){
   g.attributes.position.needsUpdate=true;m.visible=true};
 }
 const note=$('note');note.textContent='Loading character and animation assets';
-if(T.FBXLoader)new T.FBXLoader().load('models/Dying.fbx',fbx=>{sharedDeathSource=fbx;sharedDeathClip=fbx.animations&&fbx.animations[0];if(!sharedDeathClip){note.textContent='Dying.fbx loaded but contains no animation clip.';return}deathTargets.forEach(bindDeath);note.textContent='Death animation ready';setTimeout(()=>note.remove(),1800)},undefined,err=>{note.textContent='Death animation could not load: '+(err?.message||'FBX error')});
+loadClipJSON('models/dying.json',(source,clip)=>{sharedDeathSource=source;sharedDeathClip=clip;deathTargets.forEach(bindDeath);note.textContent='Death animation ready';setTimeout(()=>note.remove(),1800)});
 </script></body></html>
