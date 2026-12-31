@@ -322,10 +322,10 @@ function retargetDeathClip(source,target){
   const src=sourceBones.get(key),dst=targetBones.get(key);
   if(!src||!dst)continue;
   if(property==='quaternion'){
-   /* Mixamo clip on Mixamo rig (Paladin): copy quaternions directly.
-      Rest-delta distorted the legs. Simplified enemy rig keeps delta. */
+   /* Full Mixamo rig (heroes): copy quaternions directly, rest-delta
+      distorted the legs. Simplified enemy rig (no Spine2) keeps delta. */
    const values=Float32Array.from(track.values);
-   if(targetBones.size<=30){
+   if(!targetBones.has('mixamorigspine2')){
     const sourceRest=src.quaternion.clone(),targetRest=dst.quaternion.clone();
     const animated=new T.Quaternion(),delta=new T.Quaternion();
     for(let i=0;i<values.length;i+=4){
@@ -351,12 +351,12 @@ function retargetDeathClip(source,target){
 function bindDeath(root){
  if(!sharedDeathClip||!sharedDeathSource)return;
  const target=root.deathTarget||root;
- if(root.deathBoundTarget===target&&root.deathClip)return;
+ if(root.deathBoundTarget===target&&root.deathClip&&root.deathBoundClip===sharedDeathClip)return;
  const clip=retargetDeathClip(sharedDeathSource,target);
  if(!clip.tracks.length){console.warn('Death clip has no matching bones for',root);return}
- root.deathClip=clip;root.deathBoundTarget=target;
+ root.deathClip=clip;root.deathBoundTarget=target;root.deathBoundClip=sharedDeathClip;
  root.deathBones=new Map();root.deathRest=new Map();root.deathRestQ=new Map();
- target.traverse(o=>{if(o.isBone){if(!root.deathBones.has(o.name))root.deathBones.set(o.name,[]);root.deathBones.get(o.name).push(o);root.deathRest.set(o,o.position.clone());root.deathRestQ.set(o,o.quaternion.clone())}});
+ target.traverse(o=>{if(o.isBone){if(!root.deathBones.has(o.name))root.deathBones.set(o.name,[]);root.deathBones.get(o.name).push(o);const rp=root.restPose&&root.restPose.get(o);root.deathRest.set(o,rp?rp.p.clone():o.position.clone());root.deathRestQ.set(o,rp?rp.q.clone():o.quaternion.clone())}});
  root.deathAction={reset(){},play(){},stop(){}};
 }
 const _sq1=new T.Quaternion(),_sq2=new T.Quaternion(),_sv1=new T.Vector3(),_sv2=new T.Vector3();
@@ -431,188 +431,303 @@ function ninja(cloth,trim){
   aL[0].rotation.set(s*.7*k,0,-.09);aL[1].rotation.x=-.2-k*(.5+Math.max(0,-s)*.5);
   aR[0].rotation.set(atk>0?-2.7+(1-atk)*2.5:-.25-s*.3*k,0,.12);aR[1].rotation.x=atk>0?-.15-atk*.5:-.75};
  root.flash=v=>{C.emissive.setRGB(v,v*.1,v*.1);CS.emissive.copy(C.emissive)};
- root.b={hips,spine,head,aL,aR,lL,lR,sword};root.clothMaterials=[C,A];root.clothBaseColors=[C.color.clone(),A.color.clone()];root.clothUpdate=(dt,t,speed,w)=>{const wet=w===1?.3:0,snow=w===2?.18:0;root.clothMaterials.forEach((m,i)=>m.color.copy(root.clothBaseColors[i]).lerp(new T.Color(0x3a3940),wet).lerp(new T.Color(0xe8e7e5),snow));};
+ root.b={hips,spine,head,aL,aR,lL,lR,sword};
+ root.restPose=new Map();root.traverse(o=>{if(o.isBone)root.restPose.set(o,{q:o.quaternion.clone(),p:o.position.clone()})});
+ root.resetPose=()=>{root.restPose.forEach((r,b)=>{b.quaternion.copy(r.q);b.position.copy(r.p)});root.rotation.z=0};root.clothMaterials=[C,A];root.clothBaseColors=[C.color.clone(),A.color.clone()];root.clothUpdate=(dt,t,speed,w)=>{const wet=w===1?.3:0,snow=w===2?.18:0;root.clothMaterials.forEach((m,i)=>m.color.copy(root.clothBaseColors[i]).lerp(new T.Color(0x3a3940),wet).lerp(new T.Color(0xe8e7e5),snow));};
  return root;
 }
 
-/* Celestial character pair: layered anime-inspired procedural models */
-function ronin(){
- const root=ninja(0x25304f,0x1a1a20),{hips,spine,head,aL,aR,lL,lR,sword}=root.b;
- const C=h=>new T.MeshPhongMaterial({color:lin(h),side:T.DoubleSide,shininess: h===0xd8b86e?85:28});
- const skin=C(0xf0c9a5),hair=C(0x563321),hairHi=C(0x80502f),white=C(0xf0eee8),navy=C(0x172a48),blue=C(0x3c77a5),gold=C(0xd8b86e),dark=C(0x17202c);
- root.clothMaterials.push(white,navy,gold,blue);root.clothBaseColors.push(white.color.clone(),navy.color.clone(),gold.color.clone(),blue.color.clone());
- const base=root.clothUpdate;root.clothUpdate=(dt,t,s,w)=>{base(dt,t,s,w);const wet=w===1?.24:0,snow=w===2?.15:0;root.clothMaterials.slice(2).forEach((m,i)=>m.color.copy(root.clothBaseColors[i+2]).lerp(new T.Color(0x424955),wet).lerp(new T.Color(0xe8e9ec),snow))};
- head.clear();
- const add=(g,m,p,x,y,z)=>mesh(g,m,x,y,z,p);
- const ell=(p,m,x,y,z,sx,sy,sz)=>{const o=add(new T.SphereGeometry(1,24,18),m,p,x,y,z);o.scale.set(sx,sy,sz);return o};
- const tube=(p,m,pts,r)=>{const c=new T.CatmullRomCurve3(pts.map(v=>new T.Vector3(...v)));return add(new T.TubeGeometry(c,18,r,8,false),m,p,0,0,0)};
- // Face, jaw, ears and expressive anime eyes
- ell(head,skin,0,.105,.005,.102,.135,.091);
- for(const d of[-1,1]){ell(head,skin,d*.101,.09,0,.022,.035,.025);ell(head,dark,d*.041,.115,.084,.023,.014,.009);ell(head,blue,d*.041,.115,.092,.012,.012,.006);ell(head,white,d*.044,.12,.097,.004,.004,.003);tube(head,hair,[[d*.02,.151,.087],[d*.043,.16,.087],[d*.064,.151,.08]],.004)}
- const nose=ell(head,skin,0,.083,.094,.009,.016,.01);ell(head,dark,0,.047,.087,.018,.003,.004);
- // Tousled hair cap, swept fringe and individual locks
- ell(head,hair,0,.205,-.008,.116,.078,.105);
- for(let i=0;i<7;i++){const x=(i-3)*.027;const lock=add(new T.ConeGeometry(.031,.12,8),i%2?hair:hairHi,head,x,.17,.055+Math.abs(x)*.12);lock.rotation.z=-x*4;lock.rotation.x=-.25}
- for(const d of[-1,1]){const lock=add(new T.ConeGeometry(.035,.19,9),hair,head,d*.09,.07,-.005);lock.rotation.z=-d*.18}
- // Layered white tunic and navy shoulder mantle
- const torso=add(new T.CylinderGeometry(.17,.205,.48,24,1,true),white,spine,0,.27,0);torso.scale.z=.77;
- add(new T.CylinderGeometry(.205,.22,.12,24),navy,hips,0,.12,0).scale.z=.78;
- add(new T.BoxGeometry(.11,.42,.035),navy,spine,-.075,.28,.15).rotation.z=-.12;
- add(new T.BoxGeometry(.11,.42,.035),navy,spine,.075,.28,.15).rotation.z=.12;
- for(const d of[-1,1]){const shoulder=ell(spine,navy,d*.19,.43,0,.115,.105,.13);shoulder.rotation.z=d*.22;add(new T.BoxGeometry(.035,.32,.025),gold,spine,d*.19,.27,.12).rotation.z=d*.15}
- // Gold chest piping and celestial medallion
- tube(spine,gold,[[-.09,.46,.132],[-.04,.32,.16],[0,.22,.16],[.09,.46,.132]],.008);
- ell(spine,gold,0,.32,.17,.027,.027,.012);ell(spine,blue,0,.32,.183,.014,.014,.006);
- // Belt and hanging layered coat tails
- add(new T.CylinderGeometry(.205,.21,.075,24),gold,hips,0,.045,0).scale.z=.8;
- add(new T.CylinderGeometry(.19,.29,.43,24,1,true),navy,hips,0,-.25,0).scale.z=.78;
- for(let d of[-1,1]){const panel=add(new T.BoxGeometry(.14,.49,.035),white,hips,d*.105,-.27,.145);panel.rotation.z=d*.13;add(new T.BoxGeometry(.018,.43,.012),gold,hips,d*.105,-.27,.167)}
- // Natural sleeves, forearms, gloves; preserve the original animated rig
- for(const [limb,d] of[[aL,-1],[aR,1]]){const sleeve=add(new T.CylinderGeometry(.085,.12,.34,16,1,true),white,limb[0],0,-.15,0);sleeve.rotation.z=d*.12;add(new T.CylinderGeometry(.065,.075,.19,14),navy,limb[1],0,-.2,0);ell(limb[1],skin,0,-.31,.008,.047,.052,.045);add(new T.TorusGeometry(.073,.009,6,18),gold,limb[0],0,-.29,0).rotation.x=Math.PI/2}
- for(const [leg,d] of[[lL,-1],[lR,1]]){add(new T.CylinderGeometry(.095,.075,.43,16),navy,leg[0],0,-.22,0);add(new T.CylinderGeometry(.07,.06,.36,16),white,leg[1],0,-.19,0);add(new T.CylinderGeometry(.071,.07,.07,16),gold,leg[1],0,-.08,0)}
- // Split cape panels with gold edging and star-like shoulder clasps
- const cape=new T.Group();spine.add(cape);cape.position.set(0,.39,-.11);
- for(let d of[-1,1]){const p=add(new T.ConeGeometry(.22,.72,4,1,true),navy,cape,d*.16,-.35,-.015);p.rotation.z=d*.22;const edge=tube(cape,gold,[[d*.06,-.04,.02],[d*.23,-.35,.025],[d*.27,-.68,.02]],.006)}
- const star=add(new T.OctahedronGeometry(.045,0),gold,spine,0,.49,-.13);
- const baseAnim=root.anim,tr=trail();let sway=0;
- root.anim=(dt,speed,atk)=>{baseAnim(dt,speed,atk);sway+=(Math.min(speed/4,1)-sway)*Math.min(1,dt*5);cape.rotation.z=Math.sin(U.time.value*2.1)*(.025+sway*.07);cape.rotation.x=Math.cos(U.time.value*1.7)*(.018+sway*.035);tr(atk>0&&atk<.85,sword)};
+/* ===== Celestial pair: boy Astronomer Explorer + girl Celestial Navigator =====
+   Code-built anime characters matching Abdullah's sheet, on a single correct
+   Mixamo skeleton each (rest pose copied from the clip rig, so the Slow/Fast
+   Run and Dying clip quaternions copy directly and pose correctly). */
+const starryTex=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+ const grad=g.createLinearGradient(0,0,0,256);grad.addColorStop(0,'#1b2a5e');grad.addColorStop(.6,'#141f4a');grad.addColorStop(1,'#2a1e5e');
+ g.fillStyle=grad;g.fillRect(0,0,256,256);
+ for(let i=0;i<340;i++){g.fillStyle=`rgba(${200+R()*55},${220+R()*35},255,${.35+R()*.65})`;const r=R()<.08?2.2:1.1;g.beginPath();g.arc(R()*256,R()*256,r,0,7);g.fill()}
+ g.strokeStyle='rgba(160,220,255,.5)';g.lineWidth=1;
+ for(let i=0;i<14;i++){const x=R()*256,y=R()*256,s=4+R()*7;g.beginPath();g.moveTo(x-s,y);g.lineTo(x+s,y);g.moveTo(x,y-s);g.lineTo(x,y+s);g.stroke()}
+ const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.wrapS=t.wrapT=T.RepeatWrapping;return t})();
+const HM={
+ skin:new T.MeshPhongMaterial({color:lin(0xf2cdaa),shininess:18}),
+ white:new T.MeshPhongMaterial({color:lin(0xf4f1e8),shininess:22,side:T.DoubleSide}),
+ navy:new T.MeshPhongMaterial({color:lin(0x1a2c52),shininess:26,side:T.DoubleSide}),
+ starry:new T.MeshPhongMaterial({map:starryTex,shininess:30,side:T.DoubleSide,emissive:0x0a1030}),
+ gold:new T.MeshPhongMaterial({color:lin(0xd8b86e),shininess:90,specular:0xffe9b0}),
+ leather:new T.MeshPhongMaterial({color:lin(0x5a3d24),shininess:24}),
+ dark:new T.MeshPhongMaterial({color:lin(0x1c2434),shininess:20}),
+ black:new T.MeshPhongMaterial({color:lin(0x14161e),shininess:34}),
+ cyan:new T.MeshPhongMaterial({color:lin(0x54d8e8),emissive:0x1a7a8c,emissiveIntensity:1.2,shininess:90}),
+ hairBoy:new T.MeshPhongMaterial({color:lin(0x5a3822),shininess:30}),
+ hairBoyHi:new T.MeshPhongMaterial({color:lin(0x7d4f2c),shininess:34}),
+ hairGirl:new T.MeshPhongMaterial({color:lin(0x16264e),shininess:42}),
+ hairGirlHi:new T.MeshPhongMaterial({color:lin(0x2c4478),shininess:46}),
+ purple:new T.MeshPhongMaterial({color:lin(0x6a4a9e),shininess:30,side:T.DoubleSide}),
+ pink:new T.MeshPhongMaterial({color:lin(0xf0a8b8),shininess:10}),
+ steel:new T.MeshPhongMaterial({color:lin(0xb8c4d4),shininess:100,specular:0xffffff}),
+ eyeDark:new T.MeshPhongMaterial({color:0x14100c,shininess:80}),
+ eyeBoy:new T.MeshPhongMaterial({color:lin(0x6a4426),shininess:80}),
+ eyeGirl:new T.MeshPhongMaterial({color:lin(0x4a3a8c),shininess:80}),
+};
+/* Mixamo rest skeleton (positions cm, quaternions from the clip rig) */
+const MIXAMO_RIG=[
+ ['mixamorigHips',null,[0,104.275,1.554],[0.006,0,0,1]],
+ ['mixamorigSpine','mixamorigHips',[0,10.182,0],[-0.08,0,0,0.997]],
+ ['mixamorigSpine1','mixamorigSpine',[0,10.003,0],[0,0,0,1]],
+ ['mixamorigSpine2','mixamorigSpine1',[0,9.322,0],[0.013,0,0,1]],
+ ['mixamorigNeck','mixamorigSpine2',[0,16.865,0],[0,0,0,1]],
+ ['mixamorigHead','mixamorigNeck',[0,9.342,2.841],[0,0,0,1]],
+ ['mixamorigHeadTop_End','mixamorigHead',[0,20.963,10.123],[0,0,0,1]],
+ ['mixamorigLeftShoulder','mixamorigSpine2',[4.57,11.196,-0.807],[0.484,0.571,-0.526,0.403]],
+ ['mixamorigLeftArm','mixamorigLeftShoulder',[0,10.838,0],[-0.025,-0.003,0.103,0.994]],
+ ['mixamorigLeftForeArm','mixamorigLeftArm',[0,27.842,0],[0,0,0,1]],
+ ['mixamorigLeftHand','mixamorigLeftForeArm',[0,28.329,0],[0,0,0,1]],
+ ['mixamorigRightShoulder','mixamorigSpine2',[-4.57,11.196,-0.807],[-0.484,0.571,-0.526,-0.403]],
+ ['mixamorigRightArm','mixamorigRightShoulder',[0,10.838,0],[-0.025,0.003,-0.103,0.994]],
+ ['mixamorigRightForeArm','mixamorigRightArm',[0,27.842,0],[0,0,0,1]],
+ ['mixamorigRightHand','mixamorigRightForeArm',[0,28.329,0],[0,0,0,1]],
+ ['mixamorigLeftUpLeg','mixamorigHips',[8.208,-6.772,-1.512],[0,0.01,1,0]],
+ ['mixamorigLeftLeg','mixamorigLeftUpLeg',[0,44.371,0],[-0.038,0,0,0.999]],
+ ['mixamorigLeftFoot','mixamorigLeftLeg',[0,44.528,0],[0.46,0,0,0.888]],
+ ['mixamorigLeftToeBase','mixamorigLeftFoot',[0,13.817,0],[0.335,0,0,0.942]],
+ ['mixamorigRightUpLeg','mixamorigHips',[-8.208,-6.772,-1.512],[0,0.01,1,0]],
+ ['mixamorigRightLeg','mixamorigRightUpLeg',[0,44.371,0],[-0.038,0,0,0.999]],
+ ['mixamorigRightFoot','mixamorigRightLeg',[0,44.528,0],[0.46,0,0,0.888]],
+ ['mixamorigRightToeBase','mixamorigRightFoot',[0,13.817,0],[0.335,0,0,0.942]],
+];
+function buildCelestial(girl){
+ const root=new T.Group();root.rotation.order='YXZ';root.isHero=true;
+ const s=girl?0.0092:0.0097; /* ~1.65m girl, ~1.75m boy */
+ root.clipScale=s;
+ const boneMap={},restPose=new Map();
+ for(const[name,parent,p,q]of MIXAMO_RIG){
+  const b=new T.Bone();b.name=name;
+  b.position.set(p[0]*s,p[1]*s,p[2]*s);
+  b.quaternion.set(q[0],q[1],q[2],q[3]).normalize();
+  (parent?boneMap[parent]:root).add(b);
+  boneMap[name]=b;restPose.set(b,{q:b.quaternion.clone(),p:b.position.clone()});
+ }
+ root.boneMap=boneMap;root.restPose=restPose;
+ const B=n=>boneMap['mixamorig'+n];
+ const hips=B('Hips'),spine=B('Spine'),spine1=B('Spine1'),spine2=B('Spine2'),neck=B('Neck'),head=B('Head');
+ const add=(geo,mat,parent,x,y,z)=>{const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=false;parent.add(m);return m};
+ const ell=(parent,mat,x,y,z,sx,sy,sz)=>{const m=add(new T.SphereGeometry(1,20,14),mat,parent,x,y,z);m.scale.set(sx,sy,sz);return m};
+ /* limb segment along bone local +Y (Mixamo convention) */
+ const limb=(parent,mat,r1,r2,len,y0=0)=>add(new T.CylinderGeometry(r2,r1,len,14),mat,parent,0,y0+len/2,0);
+ const panel=(parent,mat,x,y,z,w,len,rx=0,rz=0)=>{const m=add(new T.ConeGeometry(w,len,10,1,true),mat,parent,x,y,z);m.scale.z=.32;m.rotation.set(rx,0,rz);return m};
+ const hair=girl?HM.hairGirl:HM.hairBoy,hairHi=girl?HM.hairGirlHi:HM.hairBoyHi;
+ /* ---- pelvis, belt, pouches ---- */
+ ell(hips,girl?HM.navy:HM.dark,0,-.02,0,.155,.11,.115);
+ const belt=add(new T.CylinderGeometry(.165,.17,.085,18),HM.leather,hips,0,.075,0);belt.scale.z=.78;
+ ell(hips,HM.gold,0,.075,.135,.035,.03,.012);
+ for(const d of[-1,1]){ell(hips,HM.leather,d*.15,.0,.05,.055,.07,.045);ell(hips,HM.gold,d*.15,.055,.085,.02,.012,.01)}
+ if(!girl){ /* round compass at hip */
+  const comp=add(new T.CylinderGeometry(.055,.055,.02,20),HM.gold,hips,-.17,-.06,.1);comp.rotation.x=Math.PI/2.4;
+  const face=add(new T.CylinderGeometry(.042,.042,.022,20),HM.cyan,hips,-.17,-.06,.105);face.rotation.x=Math.PI/2.4;
+ }else{ell(hips,HM.leather,.17,-.05,.06,.065,.085,.05)}
+ /* ---- torso: white coat, navy/starry chest, strap, cyan gem ---- */
+ const torso=add(new T.CylinderGeometry(.155,.135,.34,18,1,true),HM.white,spine,0,.16,0);torso.scale.z=.74;
+ const chest=add(new T.CylinderGeometry(.165,.15,.3,18,1,true),HM.white,spine1,0,.13,0);chest.scale.z=.76;
+ ell(spine1,HM.starry,0,.1,.085,.095,.16,.055);
+ ell(spine2,HM.navy,0,.06,.07,.13,.1,.06);
+ const strap=add(new T.BoxGeometry(.055,.42,.018),HM.leather,spine1,.01,.14,.125);strap.rotation.z=.72;
+ const ring=add(new T.TorusGeometry(.042,.009,8,20),HM.gold,spine2,-.055,.02,.125);
+ ell(spine2,HM.cyan,-.055,.02,.135,.03,.03,.016);
+ ell(spine2,HM.gold,0,-.09,.125,.016,.03,.01);
+ /* collar + hood resting on back */
+ const collar=add(new T.TorusGeometry(.095,.028,10,20),HM.white,neck,0,.02,0);collar.rotation.x=Math.PI/2.15;collar.scale.z=.85;
+ ell(spine2,HM.white,0,.1,-.13,.13,.15,.07);
+ ell(spine2,HM.starry,0,.08,-.165,.1,.12,.04);
+ /* shoulder pauldrons with gold trim */
+ for(const d of[-1,1]){
+  const sh=B(d<0?'RightShoulder':'LeftShoulder');
+  ell(sh,HM.navy,0,.1,0,.085,.07,.085);
+  const trim=add(new T.TorusGeometry(.07,.008,8,18),HM.gold,sh,0,.05,0);trim.rotation.x=Math.PI/2;
+  ell(sh,HM.gold,0,.16,.05,.018,.018,.01);
+ }
+ /* ---- coat tails / skirt panels (white outside, starry inside) ---- */
+ if(!girl){
+  panel(hips,HM.white,0,-.42,-.13,.19,.85,.1,0);
+  panel(hips,HM.starry,0,-.42,-.1,.16,.8,.1,0);
+  for(const d of[-1,1]){
+   panel(hips,HM.white,d*.15,-.4,-.02,.13,.8,0,d*.1);
+   panel(hips,HM.starry,d*.135,-.4,.015,.11,.75,0,d*.1);
+   panel(hips,HM.white,d*.1,-.36,.11,.1,.68,-.06,d*.06);
+  }
+ }else{
+  for(let i=0;i<8;i++){
+   const a=i*Math.PI/4,x=Math.sin(a)*.16,z=Math.cos(a)*.13;
+   const p=panel(hips,i%2?HM.white:HM.starry,x,-.34,z,.11,.66,Math.cos(a)*.14,-Math.sin(a)*.14);
+   p.rotation.y=a;
+  }
+  panel(hips,HM.starry,0,-.44,-.14,.16,.85,.12,0);
+ }
+ /* ---- arms: white sleeves, navy cuffs, gloves ---- */
+ for(const side of['Left','Right']){
+  const arm=B(side+'Arm'),fore=B(side+'ForeArm'),hand=B(side+'Hand');
+  limb(arm,HM.white,.062,.052,.26);
+  ell(arm,HM.white,0,.02,0,.07,.07,.07);
+  const cuff=add(new T.CylinderGeometry(.058,.062,.07,14),HM.navy,arm,0,.25,0);
+  const trim=add(new T.TorusGeometry(.06,.007,8,16),HM.gold,arm,0,.285,0);trim.rotation.x=Math.PI/2;
+  limb(fore,girl?HM.navy:HM.white,.048,.04,.24);
+  ell(fore,HM.leather,0,.2,0,.045,.06,.045);
+  ell(hand,girl?HM.skin:HM.leather,0,.05,0,.038,.055,.04);
+  for(let f=0;f<4;f++)ell(hand,HM.skin,(f-1.5)*.018,.115,0,.009,.028,.009);
+  ell(hand,HM.skin,side==='Left'?-.04:.04,.06,.015,.01,.03,.01);
+  if(!girl)ell(fore,HM.cyan,0,.13,.045,.016,.016,.01);
+ }
+ /* ---- legs ---- */
+ for(const side of['Left','Right']){
+  const up=B(side+'UpLeg'),leg=B(side+'Leg'),foot=B(side+'Foot');
+  if(!girl){
+   limb(up,HM.dark,.082,.064,.42);
+   ell(up,HM.leather,0,.3,.055,.055,.07,.03); /* thigh strap pouch */
+   ell(leg,HM.gold,0,.02,.05,.04,.045,.025); /* knee guard */
+   limb(leg,HM.dark,.058,.046,.24);
+   limb(leg,HM.leather,.052,.044,.2,.24); /* boot shaft */
+   ell(leg,HM.cyan,0,.3,.05,.018,.028,.012);
+  }else{
+   limb(up,HM.skin,.074,.058,.2);
+   limb(up,HM.black,.068,.056,.24,.18); /* stocking top */
+   const band=add(new T.TorusGeometry(.066,.01,8,16),HM.gold,up,0,.2,0);band.rotation.x=Math.PI/2;
+   ell(up,HM.gold,0,.2,.06,.02,.03,.012);
+   limb(leg,HM.black,.052,.04,.4);
+   limb(leg,HM.leather,.048,.04,.12,.32); /* boot top */
+  }
+  /* boot foot: local +Y is toe direction after foot rest rotation */
+  const boot=ell(foot,HM.leather,0,.07,-.015,.048,.11,.04);
+  ell(foot,HM.dark,0,.15,-.02,.042,.05,.036);
+  if(girl){const heel=add(new T.CylinderGeometry(.014,.018,.07,10),HM.leather,foot,0,-.01,-.055);heel.rotation.x=.15}
+  ell(foot,HM.cyan,0,.03,.035,.014,.02,.01);
+ }
+ /* ---- head & face ---- */
+ ell(head,HM.skin,0,.1,.01,.098,.125,.09);
+ ell(head,HM.skin,0,.015,.03,.06,.055,.055); /* jaw/chin */
+ for(const d of[-1,1]){
+  ell(head,HM.skin,d*.098,.09,0,.02,.032,.024);
+  ell(head,HM.eyeDark,d*.04,.115,.088,.021,.026,.01);
+  ell(head,girl?HM.eyeGirl:HM.eyeBoy,d*.04,.112,.096,.013,.017,.007);
+  ell(head,HM.white,d*.046,.128,.1,.005,.006,.004);
+  const brow=add(new T.BoxGeometry(.038,.006,.008),hair,head,d*.042,.158,.09);brow.rotation.z=-d*.12;
+  if(girl)ell(head,HM.pink,d*.062,.062,.078,.024,.013,.008);
+ }
+ ell(head,HM.skin,0,.078,.095,.009,.016,.01);
+ ell(head,HM.pink,0,.038,.088,.016,.005,.006);
+ /* ---- hair ---- */
+ ell(head,hair,0,.185,-.015,.112,.085,.102);
+ ell(head,hairHi,0,.225,-.03,.09,.06,.085);
+ for(let i=0;i<9;i++){ /* fringe spikes */
+  const x=(i-4)*.024,sp=add(new T.ConeGeometry(.026,girl?.11:.13,8),i%2?hair:hairHi,head,x,.165,.062-Math.abs(x)*.25);
+  sp.rotation.set(-.5,0,-x*3.2+(i%3-1)*.15);
+ }
+ for(let i=0;i<7;i++){ /* crown spikes */
+  const a=i/7*Math.PI*2,sp=add(new T.ConeGeometry(.032,.13,8),i%2?hairHi:hair,head,Math.sin(a)*.07,.25,Math.cos(a)*.06-.02);
+  sp.rotation.set(Math.cos(a)*.55,0,-Math.sin(a)*.55);
+ }
+ for(const d of[-1,1]){ /* side locks */
+  const lock=add(new T.ConeGeometry(.034,girl?.34:.2,9),hair,head,d*.1,girl?-.02:.05,.01);
+  lock.rotation.z=d*.1;
+ }
+ const starPin=(x,y,z,sc=1)=>{const st=add(new T.OctahedronGeometry(.022*sc,0),HM.gold,head,x,y,z);st.scale.z=.4;return st};
+ if(!girl){
+  starPin(.085,.21,.055);
+  /* telescope scroll at back hip */
+  const scope=add(new T.CylinderGeometry(.028,.034,.24,12),HM.leather,hips,.16,-.08,-.08);scope.rotation.z=.5;
+ }else{
+  starPin(-.08,.22,.05);starPin(.1,.24,.02,.8);
+  /* long side ponytail: segmented, down the back */
+  let px=.09,py=.2,pz=-.06;
+  for(let i=0;i<9;i++){
+   const r=.062-i*.0045;
+   ell(head,i%2?hairHi:hair,px,py,pz,r,r*1.5,r);
+   px+=.012;py-=.11;pz-=.016;
+  }
+  const tip=add(new T.ConeGeometry(.035,.22,9),hairHi,head,px,py-.05,pz);tip.rotation.z=.15;
+  for(const d of[-1,1]){const rib=add(new T.ConeGeometry(.03,.13,8),HM.purple,head,.09+d*.045,.27,-.05);rib.rotation.z=d*.8}
+  ell(head,HM.gold,.09,.26,-.05,.02,.02,.014);
+ }
+ /* ---- katana in right hand ---- */
+ const hand=B('RightHand');
+ const blade=add(new T.BoxGeometry(.008,.78,.035),HM.steel,hand,0,.52,0);
+ add(new T.CylinderGeometry(.04,.04,.014,14),HM.gold,hand,0,.13,0);
+ add(new T.CylinderGeometry(.016,.018,.2,10),HM.dark,hand,0,.02,0);
+ let alt=false;
+ root.switchKatana=()=>{alt=!alt;blade.material=alt?new T.MeshPhongMaterial({color:lin(0xc94c54),shininess:90}):HM.steel};
+ root.clothUpdate=()=>{};
+ scene.add(root);
  return root;
 }
-function femaleRonin(){
- const root=ninja(0x7c304c,0xd6a9b8),{hips,spine,head,lL,lR,aL,aR}=root.b;head.clear();
- const C=h=>new T.MeshPhongMaterial({color:lin(h),side:T.DoubleSide,shininess:h===0xd8b86e?85:28});
- const skin=C(0xf0c9a5),hair=C(0x111b32),hairHi=C(0x263c5b),white=C(0xf0eee8),navy=C(0x172a48),blue=C(0x3c77a5),gold=C(0xd8b86e),dark=C(0x17202c);
- const add=(g,m,p,x,y,z)=>mesh(g,m,x,y,z,p),ell=(p,m,x,y,z,sx,sy,sz)=>{const o=add(new T.SphereGeometry(1,24,18),m,p,x,y,z);o.scale.set(sx,sy,sz);return o};
- const tube=(p,m,pts,r)=>{const c=new T.CatmullRomCurve3(pts.map(v=>new T.Vector3(...v)));return add(new T.TubeGeometry(c,18,r,8,false),m,p,0,0,0)};
- // Soft anime face with matching eye geometry
- ell(head,skin,0,.105,.005,.102,.135,.091);
- for(const d of[-1,1]){ell(head,skin,d*.101,.09,0,.022,.035,.025);ell(head,dark,d*.041,.115,.084,.024,.014,.009);ell(head,blue,d*.041,.115,.092,.013,.013,.006);ell(head,white,d*.044,.12,.097,.004,.004,.003);tube(head,hair,[[d*.02,.151,.087],[d*.043,.16,.087],[d*.064,.151,.08]],.004)}
- ell(head,skin,0,.083,.094,.009,.016,.01);ell(head,dark,0,.047,.087,.018,.003,.004);
- // Long flowing hair: crown, side locks and rear layered strands
- ell(head,hair,0,.205,-.008,.12,.082,.11);
- for(let i=0;i<9;i++){const x=(i-4)*.023,lock=add(new T.ConeGeometry(.025,.16,8),i%3?hair:hairHi,head,x,.16,.05+Math.abs(x)*.1);lock.rotation.z=-x*3}
- for(const d of[-1,1]){const side=add(new T.CylinderGeometry(.025,.045,.58,12,1,true),hair,head,d*.105,-.16,-.015);side.rotation.z=-d*.07;const back=add(new T.ConeGeometry(.11,.68,12,1,true),hair,head,d*.075,-.2,-.085);back.rotation.z=-d*.12}
- // White fitted upper garment with navy collar and gold trim
- add(new T.CylinderGeometry(.165,.195,.43,24,1,true),white,spine,0,.28,0).scale.z=.78;
- add(new T.CylinderGeometry(.17,.19,.075,24),navy,spine,0,.48,0).scale.z=.8;
- for(const d of[-1,1]){add(new T.BoxGeometry(.055,.37,.025),gold,spine,d*.035,.28,.15).rotation.z=d*.1;const shoulder=ell(spine,navy,d*.18,.42,0,.105,.095,.12);shoulder.rotation.z=d*.2}
- tube(spine,gold,[[-.08,.45,.135],[0,.34,.16],[.08,.45,.135]],.007);
- // Waist sash and flowing asymmetric skirt panels
- add(new T.CylinderGeometry(.19,.2,.09,24),gold,hips,0,.07,0).scale.z=.8;
- const skirt=new T.Group();hips.add(skirt);skirt.position.y=-.1;
- add(new T.CylinderGeometry(.19,.34,.46,24,1,true),navy,skirt,0,-.22,0).scale.z=.8;
- for(let i=0;i<10;i++){const a=i*Math.PI*2/10,d=Math.sin(a),z=Math.cos(a),panel=add(new T.BoxGeometry(.105,.49,.024),i%2?white:blue,skirt,d*.255,-.23,z*.19);panel.rotation.y=a;panel.rotation.z=d*.08;add(new T.BoxGeometry(.012,.45,.012),gold,skirt,d*.255,-.23,z*.205).rotation.y=a}
- // Cape-like long rear panels
- const cape=new T.Group();spine.add(cape);cape.position.set(0,.36,-.12);
- for(const d of[-1,1]){const p=add(new T.ConeGeometry(.19,.78,4,1,true),navy,cape,d*.14,-.38,-.02);p.rotation.z=d*.18;tube(cape,gold,[[d*.05,-.02,.01],[d*.17,-.4,.02],[d*.2,-.75,.01]],.006)}
- for(const [limb,d] of[[aL,-1],[aR,1]]){add(new T.CylinderGeometry(.085,.115,.34,16,1,true),white,limb[0],0,-.15,0);add(new T.CylinderGeometry(.065,.075,.19,14),navy,limb[1],0,-.2,0);ell(limb[1],skin,0,-.31,.008,.047,.052,.045)}
- for(const leg of[lL,lR]){add(new T.CylinderGeometry(.09,.075,.43,16),navy,leg[0],0,-.22,0);add(new T.CylinderGeometry(.07,.06,.36,16),white,leg[1],0,-.19,0);add(new T.CylinderGeometry(.071,.07,.07,16),gold,leg[1],0,-.08,0)}
- root.clothMaterials.push(white,navy,gold,blue);root.clothBaseColors.push(white.color.clone(),navy.color.clone(),gold.color.clone(),blue.color.clone());
- root.clothUpdate=(dt,t,speed,w)=>{const wet=w===1?.24:0,snow=w===2?.15:0;root.clothMaterials.forEach((m,i)=>m.color.copy(root.clothBaseColors[i]).lerp(new T.Color(0x424955),wet).lerp(new T.Color(0xe8e9ec),snow));const sway=Math.sin(t*2.2)*(.025+Math.min(speed*.01,.075));skirt.rotation.z+=(sway-skirt.rotation.z)*Math.min(1,dt*4);cape.rotation.z+=(sway*.7-cape.rotation.z)*Math.min(1,dt*3)}
- return root;
-}
-/* Male player: load the user's original FBX as-is; only normalize its world scale and ground offset. */
-const heroMale=new T.Group(),heroFemale=femaleRonin();let hero=heroMale;
-scene.add(heroMale);heroMale.position.z=14;heroMale.rotation.y=Math.PI;heroMale.visible=true;
-heroMale.anim=()=>{};
-heroFemale.visible=false;
-function changeCharacter(){const p=hero.position.clone(),r=hero.rotation.y,sc=hero.scale.clone();hero.visible=false;hero=hero===heroMale?heroFemale:heroMale;hero.position.copy(p);hero.rotation.y=r;hero.scale.copy(sc);hero.visible=!firstPerson;}
-new T.FBXLoader().load('models/Paladin%20WProp%20J%20Nordstrom.fbx',model=>{
- model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false}});
- const bounds=new T.Box3().setFromObject(model),height=bounds.max.y-bounds.min.y;
- if(height>0)model.scale.setScalar(1.75/height);
- model.updateMatrixWorld(true);
- const groundedBounds=new T.Box3().setFromObject(model);
- model.position.y-=groundedBounds.min.y;
- heroMale.add(model);
- heroMale.deathTarget=model;
- const clips=model.animations||[];
- /* The Paladin FBX only carries a 0.03s T-pose clip, so drive its Mixamo
-    bones procedurally (walk swing, idle breath, attack slash) instead. */
- const bones={};
- model.traverse(o=>{if(o.isBone){(bones[o.name]||(bones[o.name]=[])).push(o)}});
- const restPose=new Map();
- Object.values(bones).flat().forEach(b=>restPose.set(b,{q:b.quaternion.clone(),p:b.position.clone()}));
- const baseY=model.position.y;
- heroMale.resetPose=()=>{restPose.forEach((r,b)=>{b.quaternion.copy(r.q);b.position.copy(r.p)});model.position.y=baseY};
- const qEuler=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z));
- const setBone=(name,x,y,z)=>{(bones[name]||[]).forEach(b=>b.quaternion.copy(restPose.get(b).q).multiply(qEuler(x,y,z)))};
- let phase=0,blend=0;
- /* Run animations from the user's FBX files: Slow Run on joystick move,
-    Fast Run while joystick + run/dash button. Retargeted like the death
-    clip, hips forward travel stripped so the character runs in place. */
- const runClips={slow:null,fast:null};
- const normalizeBone=n=>String(n||'').split('|').pop().replace(/mixamorig:?/ig,'mixamorig').replace(/:/g,'').toLowerCase();
- function retargetRun(source,clip){
-  const tracks=[],srcBones=sourceBoneMap(source,normalizeBone),dstBones=new Map();
-  model.traverse(o=>{if(o.isBone&&!dstBones.has(normalizeBone(o.name)))dstBones.set(normalizeBone(o.name),o)});
+/* shared run clips (raw Mixamo tracks; hips delta in cm, scaled per hero) */
+const runClips={slow:null,fast:null};
+[['slow','models/slow-run.json'],['fast','models/fast-run.json']].forEach(([kind,url])=>{
+ loadClipJSON(url,(source,clip)=>{
+  const tracks=[];
   for(const track of clip.tracks){
-   const dot=track.name.lastIndexOf('.');if(dot<1)continue;
-   const key=normalizeBone(track.name.slice(0,dot)),property=track.name.slice(dot+1);
-   const src=srcBones.get(key),dst=dstBones.get(key);
-   if(!src||!dst)continue;
-   if(property==='quaternion'){
-    /* Mixamo-to-Mixamo: direct quaternion copy, no rest-delta distortion */
-    const values=Float32Array.from(track.values);
-    tracks.push(new T.QuaternionKeyframeTrack(dst.name+'.quaternion',track.times,values));
-   }else if(property==='position'&&/hips$/i.test(key)){
-    const startY=track.values[1],values=new Float32Array(track.values.length);
-    for(let i=0;i<values.length;i+=3){
-     values[i]=0;
-     values[i+1]=track.values[i+1]-startY;
-     values[i+2]=0;
-    }
-    tracks.push(new T.VectorKeyframeTrack(dst.name+'.position',track.times,values));
+   if(track.name.endsWith('.quaternion'))tracks.push(track);
+   else if(track.name.endsWith('.position')){
+    const v=Float32Array.from(track.values),x0=v[0],y0=v[1],z0=v[2];
+    for(let i=0;i<v.length;i+=3){v[i]-=x0;v[i+1]-=y0;v[i+2]-=z0}
+    tracks.push(new T.VectorKeyframeTrack(track.name,track.times,v));
    }
   }
-  return {clip:new T.AnimationClip(clip.name,clip.duration,tracks),time:0,weight:0};
- }
- [['slow','models/slow-run.json'],['fast','models/fast-run.json']].forEach(([kind,url])=>{
-  loadClipJSON(url,(source,clip)=>{
-   runClips[kind]=retargetRun(source,clip);
-   console.info(kind,'run clip mapped tracks:',runClips[kind].clip.tracks.length,'of',clip.tracks.length);
-  });
+  runClips[kind]={clip:new T.AnimationClip(clip.name,clip.duration,tracks),time:0,weight:0};
+  console.info(kind,'run clip ready:',tracks.length,'tracks');
  });
- const runQ=new T.Quaternion(),runV=new T.Vector3();
- function applyRun(rc,dt,rate,weight){
-  rc.time=(rc.time+dt*rate)%rc.clip.duration;
-  for(const track of rc.clip.tracks){
-   const dot=track.name.lastIndexOf('.');
-   const list=bones[track.name.slice(0,dot)];
-   if(!list)continue;
-   if(track.name.endsWith('.quaternion')){
-    sampleTrack(track,rc.time,runQ);
-    list.forEach(b=>b.quaternion.slerp(runQ,weight));
-   }else if(track.name.endsWith('.position')){
-    sampleTrack(track,rc.time,runV);
-    list.forEach(b=>{const r=restPose.get(b);if(r)b.position.lerp(_sv1.copy(r.p).add(runV),weight)});
-   }
-  }
+});
+const _rq=new T.Quaternion(),_rv=new T.Vector3();
+function applyClip(hero,rc,dt,rate,weight){
+ rc.time=(rc.time+dt*rate)%rc.clip.duration;
+ for(const track of rc.clip.tracks){
+  const bone=hero.boneMap[track.name.slice(0,track.name.lastIndexOf('.'))];
+  if(!bone)continue;
+  if(track.name.endsWith('.quaternion')){sampleTrack(track,rc.time,_rq);bone.quaternion.slerp(_rq,weight)}
+  else{sampleTrack(track,rc.time,_rv);const r=hero.restPose.get(bone);
+   bone.position.lerp(_sv1.copy(r.p).addScaledVector(_rv,hero.clipScale),weight)}
  }
- heroMale.anim=(dt,speed,atk,dashing)=>{
-  if(heroMale.isDead){updateDeathPose(heroMale,dt);return}
-  /* full rest reset first: no accumulated/bent/ghost pose from last frame */
-  restPose.forEach((r,b)=>{b.quaternion.copy(r.q);b.position.copy(r.p)});
-  model.position.y=baseY;
+}
+/* one animation controller for both heroes */
+function heroController(hero){
+ let phase=0,blend=0;
+ const qE=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z));
+ const setB=(name,x,y,z)=>{const b=hero.boneMap['mixamorig'+name];if(b)b.quaternion.copy(hero.restPose.get(b).q).multiply(qE(x,y,z))};
+ hero.resetPose=()=>{hero.restPose.forEach((r,b)=>{b.quaternion.copy(r.q);b.position.copy(r.p)});hero.rotation.z=0};
+ hero.playDeath=()=>{
+  if(hero.isDead)return;
+  hero.isDead=true;hero.deathElapsed=0;hero.deathStopped=false;hero.visible=true;
+  bindDeath(hero);
+ };
+ hero.anim=(dt,speed,atk,dashing)=>{
+  if(hero.isDead){
+   if(hero.deathClip)updateDeathPose(hero,dt);
+   else{ /* fallback fall until clip binds */
+    hero.deathElapsed=(hero.deathElapsed||0)+dt;
+    const e=T.MathUtils.smoothstep(hero.deathElapsed,0,.9);
+    hero.resetPose();setB('Hips',.3*e,0,.5*e);setB('Spine',.9*e,0,.4*e);setB('Head',-.3*e,0,0);
+    const hips=hero.boneMap.mixamorigHips,r=hero.restPose.get(hips);
+    hips.position.y=r.p.y-.55*e;
+   }
+   return;
+  }
+  hero.resetPose();
   blend+=(Math.min(speed/3.4,1)-blend)*Math.min(1,dt*8);
   phase+=dt*(speed>.15?2.1+speed*1.55:0);
   const sn=Math.sin(phase),cs=Math.cos(phase),k=blend,t=U.time.value;
-  setBone('mixamorigLeftUpLeg',sn*.62*k,0,0);
-  setBone('mixamorigRightUpLeg',-sn*.62*k,0,0);
-  setBone('mixamorigLeftLeg',-(Math.max(0,-cs)*1.05+.07)*k-.03,0,0);
-  setBone('mixamorigRightLeg',-(Math.max(0,cs)*1.05+.07)*k-.03,0,0);
-  setBone('mixamorigLeftFoot',(sn*.3)*k,0,0);
-  setBone('mixamorigRightFoot',(-sn*.3)*k,0,0);
   const attacking=atk>0,p=attacking?1-atk:0,slash=attacking?Math.sin(p*Math.PI):0;
-  setBone('mixamorigLeftArm',1.32,0,-sn*.5*k-.08);
-  setBone('mixamorigRightArm',1.32-slash*2.05,0,-sn*.5*k+.08+slash*.7);
-  setBone('mixamorigLeftForeArm',0,0,.38+.18*k);
-  setBone('mixamorigRightForeArm',0,0,-.38-.18*k+slash*.9);
-  setBone('mixamorigSpine',.05+k*.12+Math.sin(t*2)*.012*(1-k),slash*.55,cs*.035*k);
-  setBone('mixamorigSpine1',.03+k*.06,-slash*.35,0);
-  setBone('mixamorigHead',-k*.06,slash*.3,0);
-  model.position.y=baseY+Math.abs(sn)*.035*k;
-  /* joystick move -> Slow Run, joystick + run/dash -> Fast Run */
+  /* procedural idle/attack pose (run clip blends over it when moving) */
+  setB('Spine',.04+k*.1+Math.sin(t*2)*.014*(1-k),slash*.5,cs*.03*k);
+  setB('Spine1',.02+k*.05,-slash*.3,0);
+  setB('Head',-k*.05+Math.sin(t*1.7)*.012*(1-k),slash*.25,0);
+  setB('LeftArm',1.24+sn*.45*k,0,-.06);
+  setB('RightArm',attacking?1.24-slash*2.3:1.24-sn*.45*k,0,.06+slash*.5);
+  setB('LeftForeArm',.35+.3*k,0,0);
+  setB('RightForeArm',attacking?.2+slash*.8:.4,0,0);
+  setB('LeftUpLeg',sn*.55*k,0,0);
+  setB('RightUpLeg',-sn*.55*k,0,0);
+  setB('LeftLeg',-(Math.max(0,-cs)*.9+.05)*k,0,0);
+  setB('RightLeg',-(Math.max(0,cs)*.9+.05)*k,0,0);
+  const hips=hero.boneMap.mixamorigHips;
+  hips.position.y=hero.restPose.get(hips).p.y+Math.abs(sn)*.03*k+Math.sin(t*2)*.006*(1-k);
+  /* joystick -> Slow Run, joystick + run/dash -> Fast Run */
   const moving=speed>.4&&!attacking;
   const targets={slow:moving&&!dashing?1:0,fast:moving&&dashing?1:0};
   for(const kind of['slow','fast']){
@@ -620,19 +735,26 @@ new T.FBXLoader().load('models/Paladin%20WProp%20J%20Nordstrom.fbx',model=>{
    rc.weight+=(targets[kind]-rc.weight)*Math.min(1,dt*7);
    if(rc.weight>.01){
     const rate=kind==='slow'?T.MathUtils.clamp(speed/4.2,.55,1.25):T.MathUtils.clamp(speed/8.5,.7,1.15);
-    applyRun(rc,dt,rate,Math.min(1,rc.weight));
+    applyClip(hero,rc,dt,rate,Math.min(1,rc.weight));
    }
   }
  };
- heroMale.playDeath=()=>{
-  if(heroMale.isDead)return;
-  heroMale.isDead=true;heroMale.deathElapsed=0;heroMale.deathStopped=false;
-  if(heroMale.deathAction)heroMale.deathAction.reset().play();
- };
- deathTargets.push(heroMale);
- bindDeath(heroMale);
- console.info('Original male player FBX loaded; animation clips:',clips.length);
-},undefined,error=>{console.error('Male player FBX failed to load:',error);const n=$('note');if(n){n.textContent='Male character load failed: '+(error?.message||'FBX error');n.style.display='block'}});
+ deathTargets.push(hero);
+ bindDeath(hero);
+ return hero;
+}
+const heroMale=heroController(buildCelestial(false));
+const heroFemale=heroController(buildCelestial(true));
+let hero=heroMale;
+heroMale.position.set(0,0,14);heroMale.rotation.y=Math.PI;heroMale.visible=true;
+heroFemale.position.set(0,0,14);heroFemale.rotation.y=Math.PI;heroFemale.visible=false;
+function changeCharacter(){
+ const p=hero.position.clone(),r=hero.rotation.y;
+ hero.visible=false;
+ hero=hero===heroMale?heroFemale:heroMale;
+ hero.position.copy(p);hero.rotation.y=r;hero.scale.set(1,1,1);
+ hero.visible=!firstPerson;
+}
 
 /* wind grass */
 const gg=new T.PlaneGeometry(.08,.42,1,3);gg.translate(0,.2,0);
@@ -1181,8 +1303,8 @@ function bleed(p,dx,dz,n){for(let i=0;i<n;i++){const m=new T.Mesh(dropG,dropM);m
 function gore(dt){for(let i=drops.length;i--;){const m=drops[i];m.v.y-=11*dt;m.position.addScaledVector(m.v,dt);
   if(m.position.y<.04){scene.remove(m);drops.splice(i,1);if(i%3==0){const q=new T.Mesh(new T.CircleGeometry(.05+R()*.11,9),stainM);q.rotation.x=-Math.PI/2;q.position.set(m.position.x,.035,m.position.z);scene.add(q);stains.push(q);if(stains.length>90){const o=stains.shift();scene.remove(o);o.geometry.dispose()}}}}}
 function nearestEnemy(maxDistance=5.8){let best=null,bestDistance=maxDistance;for(const f of foes){if(f.die>0)continue;const d=hero.position.distanceTo(f.position);if(d<bestDistance){best=f;bestDistance=d}}return best}
-function spawn(f){f.position.set(R()*6-3,0,T.MathUtils.clamp(hero.position.z+(hero.position.z>0?-1:1)*(18+R()*14),-115,115));f.atk=0;f.cool=1;f.hp=3;f.die=0;f.stun=0;f.rotation.set(0,f.rotation.y,0);f.position.y=0;f.isDead=false;f.deathElapsed=0;f.deathStopped=false;f.deathAction?.stop();f.knockback||(f.knockback=new T.Vector3());f.knockback.set(0,0,0);f.ragdollAngular||(f.ragdollAngular=new T.Vector3());f.ragdollAngular.set(0,0,0);f.flash(0);if(f.bar){f.bar.visible=true;f.bar.scale.set(.6,.06,1)}}
-function reset(){hp=MAX_HP;kills=0;over=0;hero.position.set(0,0,14);hero.rotation.set(0,hero.rotation.y,0);hero.isDead=false;hero.deathElapsed=0;hero.deathStopped=false;hero.deathAction?.stop();hero.resetPose?.();hero.scale.set(1,1,1);playerVelocity.set(0,0,0);jumpVelocity=0;grounded=true;dashTime=0;foes.forEach(spawn);$('death').classList.remove('show')}
+function spawn(f){f.position.set(R()*6-3,0,T.MathUtils.clamp(hero.position.z+(hero.position.z>0?-1:1)*(18+R()*14),-115,115));f.atk=0;f.cool=1;f.hp=3;f.die=0;f.stun=0;f.rotation.set(0,f.rotation.y,0);f.position.y=0;f.isDead=false;f.deathElapsed=0;f.deathStopped=false;f.deathAction?.stop();f.resetPose?.();f.knockback||(f.knockback=new T.Vector3());f.knockback.set(0,0,0);f.ragdollAngular||(f.ragdollAngular=new T.Vector3());f.ragdollAngular.set(0,0,0);f.flash(0);if(f.bar){f.bar.visible=true;f.bar.scale.set(.6,.06,1)}}
+function reset(){hp=MAX_HP;kills=0;over=0;for(const hh of[heroMale,heroFemale]){hh.isDead=false;hh.deathElapsed=0;hh.deathStopped=false;hh.deathAction?.stop();hh.resetPose?.();hh.scale.set(1,1,1);hh.visible=hh===hero}hero.position.set(0,0,14);hero.rotation.set(0,hero.rotation.y,0);playerVelocity.set(0,0,0);jumpVelocity=0;grounded=true;dashTime=0;foes.forEach(spawn);$('death').classList.remove('show')}
 $('respawn').onclick=e=>{e.preventDefault();reset()};reset();
 function move(o,dx,dz,r=.32){const p=o.position,free=(x,z)=>Math.abs(x)<235-r&&Math.abs(z)<245-r&&!walls.some(w=>x>w[0]-r&&x<w[1]+r&&z>w[2]-r&&z<w[3]+r);
  const mx=free(p.x+dx,p.z);if(mx)p.x+=dx;const mz=free(p.x,p.z+dz);if(mz)p.z+=dz;return {x:mx,z:mz}}
@@ -1216,7 +1338,7 @@ ren.setAnimationLoop(()=>{try{
   if(!over){turn(f,a,dt);
    if(f.stun>0)move(f,-dx/l*2.2*dt,-dz/l*2.2*dt,.34);
    else if(l>1.3){v=1.8;move(f,dx/l*v*dt,dz/l*v*dt,.34)}
-   else if((f.cool-=dt)<0){f.atk=1;f.cool=1.35;hp=Math.max(0,hp-10);playerVelocity.x+=dx/l*3.1;playerVelocity.z+=dz/l*3.1;jumpVelocity=Math.max(jumpVelocity,1.25);grounded=false;shake=Math.max(shake,.1);bleed(h,dx/l,dz/l,10);if(hp<=0){hp=0;over=1;deathReveal=2.0;hero.playDeath?.()}}
+   else if((f.cool-=dt)<0){f.atk=1;f.cool=1.35;hp=Math.max(0,hp-10);playerVelocity.x+=dx/l*3.1;playerVelocity.z+=dz/l*3.1;jumpVelocity=Math.max(jumpVelocity,1.25);grounded=false;shake=Math.max(shake,.1);bleed(h,dx/l,dz/l,10);if(hp<=0){hp=0;over=1;deathReveal=(sharedDeathClip?sharedDeathClip.duration:2.2)+.4;hero.playDeath?.()}}
    if(atk>0&&atk<.6&&!hit&&l<2.2&&Math.cos(a+Math.PI-hero.rotation.y)>.3){f.hp--;f.stun=.42;f.atk=0;f.cool=.9;f.knockback.set(-dx/l*4.2,0,-dz/l*4.2);bleed(f.position,-dx/l,-dz/l,f.hp?18:45);f.bar.scale.x=.2*f.hp;if(!f.hp){kills++;f.die=.01;if(f.bar)f.bar.visible=false;f.ragdollAngular.set(0,0,0);f.playDeath?.()}}}
   f.anim(dt,v,f.atk);f.atk-=dt*2.5}));
  if(ENEMIES_ENABLED)foes.forEach(f=>{if(f.die>0)return;const dxp=h.x-f.position.x,dzp=h.z-f.position.z,d=Math.hypot(dxp,dzp);if(d>0&&d<.78){const push=(.78-d)*.55;const sep=move(hero,dxp/d*push,dzp/d*push,.46);if(sep.x)playerVelocity.x+=dxp/d*push*5;if(sep.z)playerVelocity.z+=dzp/d*push*5}});
