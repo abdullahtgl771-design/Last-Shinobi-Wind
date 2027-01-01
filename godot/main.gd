@@ -1,7 +1,7 @@
 # ============================================================
-#  SAMURAI OPEN WORLD (Godot 4.3, fully procedural, no assets)
-#  Semi-realistic direction: muted natural palette, procedural
-#  noise textures, adult proportions, natural light, haze.
+#  SAMURAI OPEN WORLD (Godot 4.3)
+#  REAL 3D model assets (CC0) downloaded at runtime + cached,
+#  primitive fallback if offline. Golden-hour teal/orange art.
 #  Genshin-style structure: party swap, skill+burst, stamina,
 #  glide/climb/swim, minimap, quests, chests, waypoints.
 # ============================================================
@@ -13,13 +13,13 @@ const GRAV := 22.0
 
 var rng := RandomNumberGenerator.new()
 var time := 0.0
-var day_t := 0.32
+var day_t := 0.40  # start near golden hour
 var weather := 0
 var weather_t := 55.0
 
 var heroes: Array = []
 var active := 0
-var p_pos := Vector3(0, 0, 82)
+var p_pos := Vector3(0, 0, 76)
 var p_vel := Vector3.ZERO
 var p_yaw := PI
 var vy := 0.0
@@ -88,6 +88,44 @@ var ui := {}
 var mat_cache := {}
 var tex_cache := {}
 
+# ---------- real CC0 model assets (runtime download + cache) ----------
+# Characters: KayKit Adventurers by Kay Lousberg (CC0 1.0)
+# Buildings/trees: Mint free library (CC0 1.0)
+const KAYKIT := "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf/"
+const KAYKIT_CDN := "https://cdn.jsdelivr.net/gh/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0@672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf/"
+const MINT := "https://mint.gg/free-3d-models/download/"
+const ASSETS := {
+    "knight": {"file": "Knight.glb", "urls": [KAYKIT + "Knight.glb", KAYKIT_CDN + "Knight.glb"], "label": "Ren (samurai knight)"},
+    "rogue": {"file": "Rogue_Hooded.glb", "urls": [KAYKIT + "Rogue_Hooded.glb", KAYKIT_CDN + "Rogue_Hooded.glb"], "label": "Yuna (hooded rogue)"},
+    "barbarian": {"file": "Barbarian.glb", "urls": [KAYKIT + "Barbarian.glb", KAYKIT_CDN + "Barbarian.glb"], "label": "Oni / bandits"},
+    "torii": {"file": "red-japanese-torii-gate.glb", "urls": [MINT + "red-japanese-torii-gate.glb"], "label": "Torii gates"},
+    "house": {"file": "japanese-wooden-house.glb", "urls": [MINT + "japanese-wooden-house.glb"], "label": "Village houses"},
+    "castle": {"file": "japanese-castle.glb", "urls": [MINT + "japanese-castle.glb"], "label": "Castle keep"},
+    "pagoda": {"file": "chinese-pagoda.glb", "urls": [MINT + "chinese-pagoda.glb"], "label": "Pagoda"},
+    "sakura_tree": {"file": "cherry-blossom-tree.glb", "urls": [MINT + "cherry-blossom-tree.glb"], "label": "Sakura trees"},
+}
+# mint models are normalised: bounds approx x[-0.96,0.96] y[-0.77,0.77] (house/torii),
+# castle x[-0.69,0.69] y[-0.94,0.93], pagoda x[-0.34,0.34] y[-0.96,0.93], tree x[-0.84,0.84] y[-0.94,0.94]
+const ASSET_BOUNDS := {
+    "torii": Vector3(1.9, 1.54, 0.28), "house": Vector3(1.92, 1.52, 1.82),
+    "castle": Vector3(1.38, 1.87, 1.46), "pagoda": Vector3(0.68, 1.89, 0.68),
+    "sakura_tree": Vector3(1.68, 1.88, 1.64),
+}
+var asset_templates := {}   # key -> Node3D template (not in tree)
+var asset_done := 0
+var asset_total := 0
+var load_t := 0.0
+var load_layer: CanvasLayer
+var load_label: Label
+var load_bar_fg: ColorRect
+var model_slots: Array = []  # {type,pos,yaw,size:Vector3,prim:Node3D,applied:bool}
+var slot_caps := {"house": 16, "sakura_tree": 26, "torii": 8, "castle": 1, "pagoda": 1}
+var slot_counts := {}
+var petals: GPUParticles3D
+var fireflies: GPUParticles3D
+var banners: Array = []
+var lantern_glow_mats: Array = []
+
 # ---------- terrain height: single source of truth ----------
 func _gauss(x: float, z: float, cx: float, cz: float, r: float, h: float) -> float:
     var d2 = (x - cx) * (x - cx) + (z - cz) * (z - cz)
@@ -128,7 +166,7 @@ func slope_at(x: float, z: float) -> float:
 func make_tex(kind: String) -> ImageTexture:
     if tex_cache.has(kind):
         return tex_cache[kind]
-    var s := 256
+    var s := 512
     var img := Image.create(s, s, false, Image.FORMAT_RGB8)
     var n := FastNoiseLite.new()
     n.seed = abs(hash(kind)) % 100000
@@ -143,7 +181,7 @@ func make_tex(kind: String) -> ImageTexture:
             var c := Color(0.5, 0.5, 0.5)
             if kind == "wood":
                 var grain = 0.5 + 0.5 * sin((float(x) + v * 26.0) * 0.55)
-                var plank = 0.8 if (y % 64) < 3 else 1.0
+                var plank = 0.8 if (y % 128) < 5 else 1.0
                 var b = (0.34 + grain * 0.15 + w * 0.07) * plank
                 c = Color(b * 1.22, b * 0.92, b * 0.62)
             elif kind == "wood_dark":
@@ -151,22 +189,22 @@ func make_tex(kind: String) -> ImageTexture:
                 var b2 = 0.17 + g2 * 0.09 + w * 0.05
                 c = Color(b2 * 1.28, b2 * 0.95, b2 * 0.66)
             elif kind == "stone":
-                var off = 64 if (y / 64) % 2 == 0 else 0
-                var block = 0.76 if ((x + off) % 128) < 4 or (y % 64) < 4 else 1.0
+                var off = 128 if (y / 128) % 2 == 0 else 0
+                var block = 0.76 if ((x + off) % 256) < 7 or (y % 128) < 7 else 1.0
                 var b3 = (0.36 + v * 0.15 + w * 0.1) * block
                 c = Color(b3 * 1.02, b3, b3 * 0.94)
             elif kind == "roof":
                 var tile = 0.5 + 0.5 * sin(float(x) * 0.42)
-                var row = 0.78 if (y % 42) < 5 else 1.0
+                var row = 0.78 if (y % 84) < 9 else 1.0
                 var b4 = (0.16 + tile * 0.1 + w * 0.05) * row
                 c = Color(b4 * 0.92, b4 * 1.02, b4 * 1.2)
             elif kind == "roof_red":
                 var t2 = 0.5 + 0.5 * sin(float(x) * 0.42)
-                var r2 = 0.78 if (y % 42) < 5 else 1.0
+                var r2 = 0.78 if (y % 84) < 9 else 1.0
                 var b5 = (0.22 + t2 * 0.11 + w * 0.05) * r2
                 c = Color(b5 * 1.4, b5 * 0.74, b5 * 0.58)
             elif kind == "plaster":
-                var b6 = 0.64 + v * 0.12 + w * 0.06 - (0.13 if y > 212 else 0.0)
+                var b6 = 0.64 + v * 0.12 + w * 0.06 - (0.13 if y > 424 else 0.0)
                 c = Color(b6 * 1.05, b6 * 0.99, b6 * 0.88)
             elif kind == "fabric":
                 var weave = 0.93 + 0.07 * sin(float(x) * 1.6) * sin(float(y) * 1.6)
@@ -178,7 +216,8 @@ func make_tex(kind: String) -> ImageTexture:
             elif kind == "paper":
                 var b9 = 0.8 + v * 0.07
                 c = Color(b9 * 1.04, b9 * 0.98, b9 * 0.85)
-            img.set_pixel(x, y, c)
+            img.set_pixel(x, y, Color(min(c.r * 1.5, 1.0), min(c.g * 1.5, 1.0), min(c.b * 1.5, 1.0)))
+    img.generate_mipmaps()
     var t := ImageTexture.create_from_image(img)
     tex_cache[kind] = t
     return t
@@ -191,9 +230,16 @@ func mat(color: Color, tex := "", rough := 0.92, metallic := 0.0) -> StandardMat
     m.albedo_color = color
     m.roughness = rough
     m.metallic = metallic
+    m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+    m.metallic_specular = 0.62
     if tex != "":
         m.albedo_texture = make_tex(tex)
         m.uv1_scale = Vector3(2, 2, 2)
+        m.roughness_texture = make_tex(tex)
+        m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+        m.normal_enabled = true
+        m.normal_texture = make_tex(tex)
+        m.normal_scale = 0.32
     mat_cache[key] = m
     return m
 
@@ -312,31 +358,51 @@ func build_environment() -> void:
     hemi = WorldEnvironment.new()
     env = Environment.new()
     sky_mat = ProceduralSkyMaterial.new()
-    sky_mat.sky_top_color = Color(0.32, 0.5, 0.72)
-    sky_mat.sky_horizon_color = Color(0.78, 0.82, 0.84)
-    sky_mat.ground_bottom_color = Color(0.3, 0.32, 0.28)
-    sky_mat.ground_horizon_color = Color(0.72, 0.74, 0.7)
-    sky_mat.sun_angle_max = 18.0
+    sky_mat.sky_top_color = Color(0.1, 0.38, 0.58)
+    sky_mat.sky_horizon_color = Color(0.98, 0.62, 0.34)
+    sky_mat.sky_curve = 0.14
+    sky_mat.sky_energy_multiplier = 1.25
+    sky_mat.ground_bottom_color = Color(0.16, 0.2, 0.16)
+    sky_mat.ground_horizon_color = Color(0.85, 0.55, 0.36)
+    sky_mat.sun_angle_max = 26.0
+    sky_mat.sun_curve = 0.06
     var sky := Sky.new()
     sky.sky_material = sky_mat
     env.background_mode = Environment.BG_SKY
     env.sky = sky
     env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-    env.ambient_light_energy = 0.55
+    env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+    env.ambient_light_energy = 0.62
     env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+    env.tonemap_exposure = 1.12
+    env.tonemap_white = 1.05
     env.fog_enabled = true
-    env.fog_light_color = Color(0.76, 0.8, 0.82)
-    env.fog_density = 0.0016
-    env.fog_sky_affect = 0.55
-    env.glow_enabled = false
+    env.fog_light_color = Color(0.92, 0.66, 0.46)
+    env.fog_sun_scatter = 0.65
+    env.fog_density = 0.0021
+    env.fog_sky_affect = 0.4
+    env.glow_enabled = true
+    env.glow_intensity = 0.55
+    env.glow_strength = 0.9
+    env.glow_bloom = 0.08
+    env.adjustment_enabled = true
+    env.adjustment_brightness = 1.04
+    env.adjustment_contrast = 1.14
+    env.adjustment_saturation = 1.32
     hemi.environment = env
     add_child(hemi)
     sun = DirectionalLight3D.new()
     sun.shadow_enabled = true
-    sun.light_energy = 1.25
-    sun.light_color = Color(1.0, 0.94, 0.85)
-    sun.directional_shadow_max_distance = 260.0
-    sun.shadow_blur = 1.6
+    sun.light_energy = 1.55
+    sun.light_color = Color(1.0, 0.72, 0.45)
+    sun.directional_shadow_max_distance = 300.0
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+    sun.directional_shadow_split_1 = 0.08
+    sun.directional_shadow_split_2 = 0.22
+    sun.directional_shadow_split_3 = 0.5
+    sun.shadow_blur = 1.35
+    sun.shadow_normal_bias = 0.85
+    sun.shadow_bias = 0.04
     add_child(sun)
     camera = Camera3D.new()
     camera.fov = 62.0
@@ -345,8 +411,8 @@ func build_environment() -> void:
 
 func terrain_color(x: float, z: float, h: float, slope: float) -> Color:
     var n = 0.5 + 0.5 * sin(x * 0.35 + sin(z * 0.3) * 3.0) * cos(z * 0.28)
-    var grass = Color(0.3, 0.42, 0.22).lerp(Color(0.45, 0.52, 0.27), n)
-    var dry = Color(0.52, 0.5, 0.32)
+    var grass = Color(0.2, 0.5, 0.26).lerp(Color(0.42, 0.66, 0.26), n)
+    var dry = Color(0.58, 0.52, 0.26)
     var c = grass.lerp(dry, clamp((h - 6.0) / 18.0, 0.0, 1.0) * 0.6)
     # dirt paths: main road N-S and village street E-W
     var road = 0.0
@@ -356,9 +422,9 @@ func terrain_color(x: float, z: float, h: float, slope: float) -> Color:
         road = max(road, 1.0 - abs(z - 45.0) / 3.2)
     if abs(z + 120.0) < 3.0 and x > -10.0 and x < 112.0:
         road = max(road, 1.0 - abs(z + 120.0) / 3.0)
-    c = c.lerp(Color(0.48, 0.4, 0.29), clamp(road, 0.0, 1.0) * 0.9)
+    c = c.lerp(Color(0.55, 0.5, 0.46), clamp(road, 0.0, 1.0) * 0.95)  # pale stone road
     if h < 0.75:
-        c = c.lerp(Color(0.62, 0.56, 0.42), clamp((0.75 - h) / 1.2, 0.0, 1.0))  # sand / mud banks
+        c = c.lerp(Color(0.85, 0.72, 0.48), clamp((0.75 - h) / 1.2, 0.0, 1.0))  # warm sand banks
     if h < -0.6:
         c = Color(0.32, 0.34, 0.27)
     c = c.lerp(Color(0.42, 0.4, 0.38), clamp((slope - 0.55) / 0.9, 0.0, 1.0))   # rock on steep
@@ -403,14 +469,20 @@ func build_terrain() -> void:
     var m := StandardMaterial3D.new()
     m.vertex_color_use_as_albedo = true
     m.albedo_texture = make_tex("ground")
-    m.roughness = 0.97
+    m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+    m.normal_enabled = true
+    m.normal_texture = make_tex("ground")
+    m.normal_scale = 0.45
+    m.roughness = 0.94
     var mi := MeshInstance3D.new()
     mi.mesh = mesh
     mi.material_override = m
     add_child(mi)
-    # water: river strip, lake, sea
-    var wm = alpha_mat(Color(0.16, 0.34, 0.42, 0.78), 0.12)
-    wm.metallic = 0.35
+    # water: river strip, lake, sea (animated shader)
+    var wm := ShaderMaterial.new()
+    var wsh := Shader.new()
+    wsh.code = "shader_type spatial;\nrender_mode blend_mix, depth_prepass_alpha, specular_schlick_ggx;\nuniform vec4 deep : source_color = vec4(0.02, 0.3, 0.42, 0.82);\nuniform vec4 shallow : source_color = vec4(0.25, 0.75, 0.78, 0.82);\nvoid vertex() { VERTEX.y += sin(TIME * 1.6 + VERTEX.x * 0.35 + VERTEX.z * 0.22) * 0.045; }\nvoid fragment() { float w = sin(UV.x * 90.0 + TIME * 1.4) * sin(UV.y * 70.0 - TIME * 1.1); float fres = pow(1.0 - dot(NORMAL, VIEW), 2.0); ALBEDO = mix(deep.rgb, shallow.rgb, clamp(0.35 + w * 0.25 + fres * 0.7, 0.0, 1.0)); ALPHA = deep.a; ROUGHNESS = 0.08; SPECULAR = 0.9; EMISSION = shallow.rgb * fres * 0.35; }"
+    wm.shader = wsh
     var river := box(self, Vector3(21, 0.12, 345), wm, Vector3(108, WATER_Y, 18))
     river.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     var lake_m := CylinderMesh.new()
@@ -448,12 +520,12 @@ func build_scatter() -> void:
     # grass tufts
     var gm := CylinderMesh.new()
     gm.top_radius = 0.02
-    gm.bottom_radius = 0.34
+    gm.bottom_radius = 0.2
     gm.height = 0.62
     gm.radial_segments = 6
     var gt: Array = []
     var tries := 0
-    while gt.size() < 3400 and tries < 14000:
+    while gt.size() < 7500 and tries < 30000:
         tries += 1
         var x = rng.randf_range(-280, 280)
         var z = rng.randf_range(-280, 260)
@@ -462,9 +534,9 @@ func build_scatter() -> void:
             continue
         if abs(x) < 4.5 and z > -205 and z < 135:
             continue
-        var s = rng.randf_range(0.7, 1.7)
+        var s = rng.randf_range(0.45, 0.95)
         gt.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.5), s)), Vector3(x, h + 0.26, z)))
-    scatter_multimesh(gm, mat(Color(0.32, 0.44, 0.22), "fabric"), gt)
+    scatter_multimesh(gm, mat(Color(0.24, 0.5, 0.22), "fabric"), gt)
     # wildflowers (muted)
     var fm := SphereMesh.new()
     fm.radius = 0.09
@@ -474,7 +546,7 @@ func build_scatter() -> void:
     for fc in [Color(0.72, 0.62, 0.4), Color(0.66, 0.5, 0.52), Color(0.78, 0.76, 0.7)]:
         var ft: Array = []
         tries = 0
-        while ft.size() < 260 and tries < 3000:
+        while ft.size() < 520 and tries < 6000:
             tries += 1
             var x = rng.randf_range(-240, 240)
             var z = rng.randf_range(-220, 240)
@@ -483,6 +555,27 @@ func build_scatter() -> void:
                 continue
             ft.append(Transform3D(Basis(), Vector3(x, h + 0.34, z)))
         scatter_multimesh(fm, mat(fc), ft)
+    # dense bushes
+    var bush_m := SphereMesh.new()
+    bush_m.radius = 1.0
+    bush_m.height = 2.0
+    bush_m.radial_segments = 10
+    bush_m.rings = 7
+    for bush_c in [Color(0.14, 0.4, 0.2), Color(0.2, 0.48, 0.22), Color(0.55, 0.34, 0.4)]:
+        var bt2: Array = []
+        tries = 0
+        while bt2.size() < 420 and tries < 6000:
+            tries += 1
+            var bx = rng.randf_range(-275, 275)
+            var bz = rng.randf_range(-275, 255)
+            var bh2 = ground_h(bx, bz)
+            if bh2 < 0.6 or bh2 > 20.0 or slope_at(bx, bz) > 0.9:
+                continue
+            if abs(bx) < 6.0 and bz > -205 and bz < 135:
+                continue
+            var bs = rng.randf_range(0.5, 1.35)
+            bt2.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(bs, bs * 0.68, bs)), Vector3(bx, bh2 + bs * 0.42, bz)))
+        scatter_multimesh(bush_m, mat(bush_c, "fabric"), bt2)
     # rocks
     var rm := SphereMesh.new()
     rm.radius = 1.0
@@ -515,6 +608,7 @@ func tree_pine(x: float, z: float, s := 1.0) -> void:
 func tree_sakura(x: float, z: float, s := 1.0) -> void:
     var h = ground_h(x, z)
     var n = node3(self, Vector3(x, h, z), rng.randf() * TAU)
+    register_slot("sakura_tree", Vector3(x, h, z), n.rotation.y, Vector3(5.6 * s, 6.8 * s, 5.6 * s), n)
     cyl(n, 0.2 * s, 0.42 * s, 3.0 * s, mat(Color(0.3, 0.23, 0.18), "wood_dark"), Vector3(0, 1.5 * s, 0), Vector3(0.08, 0, 0.12))
     cyl(n, 0.1 * s, 0.2 * s, 2.0 * s, mat(Color(0.3, 0.23, 0.18), "wood_dark"), Vector3(0.7 * s, 3.2 * s, 0), Vector3(0, 0, -0.7))
     var pink = mat(Color(0.72, 0.56, 0.58).lerp(Color(0.78, 0.64, 0.62), rng.randf()), "fabric")
@@ -556,6 +650,7 @@ func bamboo_grove(cx: float, cz: float, count: int, radius: float) -> void:
 func house(x: float, z: float, yaw: float, w := 7.0, d := 6.0, floors := 1, roof_c := C_ROOF) -> void:
     var h = ground_h(x, z)
     var n = node3(self, Vector3(x, h, z), yaw)
+    register_slot("house", Vector3(x, h, z), yaw, Vector3(w + 1.6, 3.4 + floors * 2.6, d + 1.6), n)
     var fh = 3.0
     box(n, Vector3(w + 0.7, 0.7, d + 0.7), mat(C_STONE, "stone"), Vector3(0, 0.3, 0))
     for f in floors:
@@ -586,6 +681,7 @@ func house(x: float, z: float, yaw: float, w := 7.0, d := 6.0, floors := 1, roof
 func torii(x: float, z: float, yaw: float, s := 1.0) -> void:
     var h = ground_h(x, z)
     var n = node3(self, Vector3(x, h, z), yaw)
+    register_slot("torii", Vector3(x, h, z), yaw, Vector3(8.6 * s, 7.0 * s, 1.4 * s), n)
     var m = mat(C_VERM, "wood")
     for sx in [-1.0, 1.0]:
         cyl(n, 0.3 * s, 0.36 * s, 6.4 * s, m, Vector3(sx * 2.6 * s, 3.2 * s, 0))
@@ -601,7 +697,9 @@ func stone_lantern(x: float, z: float, with_light := false) -> void:
     cyl(n, 0.34, 0.44, 0.4, m, Vector3(0, 0.2, 0))
     cyl(n, 0.13, 0.16, 1.0, m, Vector3(0, 0.9, 0))
     box(n, Vector3(0.62, 0.55, 0.62), m, Vector3(0, 1.65, 0))
-    sph(n, 0.17, glow_mat(Color(1.0, 0.7, 0.4), 2.2), Vector3(0, 1.65, 0))
+    var lg = glow_mat(Color(1.0, 0.66, 0.34), 2.2)
+    lantern_glow_mats.append(lg)
+    sph(n, 0.17, lg, Vector3(0, 1.65, 0))
     cone(n, 0.62, 0.5, m, Vector3(0, 2.18, 0))
     if with_light:
         var o := OmniLight3D.new()
@@ -663,6 +761,7 @@ func build_settlements() -> void:
         var w = 9.0 - f * 1.25
         box(pg, Vector3(w, 3.1, w), mat(C_PLASTER if f % 2 == 0 else C_VERM, "plaster" if f % 2 == 0 else "wood"), Vector3(0, 1.55 + f * 3.55, 0))
         prism(pg, Vector3(w + 2.6, 1.5, w + 2.6), mat(C_ROOF, "roof"), Vector3(0, 3.85 + f * 3.55, 0))
+    register_slot("pagoda", Vector3(72, ground_h(72, 8), 8), 0.0, Vector3(13, 23, 13), pg)
     cyl(pg, 0.09, 0.14, 3.4, mat(C_GOLD, "", 0.4, 0.7), Vector3(0, 20.4, 0))
     sph(pg, 0.34, mat(C_GOLD, "", 0.35, 0.8), Vector3(0, 22.2, 0))
     add_collider(72, 8, 6.5)
@@ -678,6 +777,7 @@ func build_settlements() -> void:
         prism(castle, Vector3(w + 4.5, 2.4, w * 0.85 + 4.0), mat(C_ROOF, "roof"), Vector3(0, 12.8 + f * 5.6, 0))
         for wx in [-w * 0.3, 0.0, w * 0.3]:
             box(castle, Vector3(1.1, 1.5, 0.1), glow_mat(Color(0.9, 0.74, 0.5), 0.8), Vector3(wx, 9.6 + f * 5.6, w * 0.425 + 0.05))
+    register_slot("castle", Vector3(cx, ch, cz), 0.0, Vector3(42, 34, 38), castle)
     cyl(castle, 0.1, 0.16, 4.0, mat(C_GOLD, "", 0.4, 0.7), Vector3(0, 33.5, 0))
     add_collider(cx, cz, 17.0)
     torii(0, -148, 0, 1.5)
@@ -827,7 +927,8 @@ func build_samurai(female: bool) -> Dictionary:
     var acc = mat(accent, "fabric")
     var hak = mat(hakama_c, "fabric")
     var H = 1.78 if not female else 1.68
-    var hips = node3(root, Vector3(0, H * 0.52, 0))
+    var body = node3(root, Vector3.ZERO)  # primitive fallback, hidden when real model loads
+    var hips = node3(body, Vector3(0, H * 0.52, 0))
     # hakama (wide trousers) as tapered cylinders on leg pivots
     var legs: Array = []
     for side in [-1.0, 1.0]:
@@ -892,15 +993,15 @@ func build_samurai(female: bool) -> Dictionary:
         hair_parts.append(pony)
         box(head, Vector3(0.16, 0.03, 0.03), mat(C_GOLD, "", 0.4, 0.6), Vector3(hr * 0.7, hr * 1.55, hr * 0.3), Vector3(0, 0, 0.5))  # kanzashi
     # glider wings (hidden)
-    var glider = node3(spine, Vector3(0, H * 0.3, -0.16))
+    var glider = node3(root, Vector3(0, H * 0.82, -0.16))
     var wing_m = mat(Color(0.55, 0.48, 0.36), "fabric")
     for side in [-1.0, 1.0]:
         var wing = box(glider, Vector3(1.55, 0.03, 0.62), wing_m, Vector3(side * 0.85, 0.06, -0.12), Vector3(0, side * -0.22, side * 0.14))
         wing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         cyl(glider, 0.025, 0.025, 1.6, mat(C_WOOD_D, "wood_dark"), Vector3(side * 0.8, 0.02, 0.14), Vector3(0, side * -0.22, PI / 2.0), 8)
     glider.visible = false
-    return {"root": root, "hips": hips, "spine": spine, "head": head, "arms": arms, "legs": legs,
-        "katana": hand_kat, "glider": glider, "hair": hair_parts, "female": female,
+    return {"root": root, "body": body, "hips": hips, "spine": spine, "head": head, "arms": arms, "legs": legs,
+        "katana": hand_kat, "glider": glider, "hair": hair_parts, "female": female, "anim": null, "clips": {}, "cur_clip": "",
         "name": "Yuna" if female else "Ren", "title": "Crimson Miko" if female else "Wandering Ronin",
         "hp": 120.0, "maxhp": 120.0, "skill_cd": 0.0, "level": 20}
 
@@ -914,7 +1015,8 @@ func build_enemy(kind: String, x: float, z: float) -> Dictionary:
     var cloth = mat(Color(0.3, 0.16, 0.14) if oni or boss_e else Color(0.24, 0.22, 0.2), "fabric")
     var dark = mat(Color(0.16, 0.15, 0.17), "fabric")
     var H = 1.76
-    var hips = node3(root, Vector3(0, H * 0.52, 0))
+    var body = node3(root, Vector3.ZERO)
+    var hips = node3(body, Vector3(0, H * 0.52, 0))
     var legs: Array = []
     for side in [-1.0, 1.0]:
         var hip = node3(hips, Vector3(side * 0.11, -0.02, 0))
@@ -969,7 +1071,8 @@ func build_enemy(kind: String, x: float, z: float) -> Dictionary:
     var bar = box(root, Vector3(1.0, 0.075, 0.04), glow_mat(Color(0.72, 0.24, 0.18), 0.7), Vector3(0, H + 0.42, 0.01))
     bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     var hp = 900.0 if boss_e else (260.0 if oni else 110.0)
-    return {"root": root, "hips": hips, "spine": spine, "arms": arms, "legs": legs, "kind": kind,
+    return {"root": root, "body": body, "hips": hips, "spine": spine, "arms": arms, "legs": legs, "kind": kind,
+        "anim": null, "clips": {}, "cur_clip": "", "atk_anim_t": 0.0,
         "pos": Vector3(x, ground_h(x, z), z), "home": Vector3(x, 0, z), "yaw": rng.randf() * TAU,
         "hp": hp, "maxhp": hp, "state": "idle", "t": rng.randf() * 2.0, "atk_t": 0.0, "hurt_t": 0.0,
         "dead_t": 0.0, "phase": rng.randf() * TAU, "bar": bar, "bar_bg": bar_bg, "scale": scale_v,
@@ -1606,6 +1709,9 @@ func key_tapped(code: Key) -> bool:
 #  ANIMATION (procedural, realistic restraint)
 # ============================================================
 func animate_figure(f: Dictionary, speed: float, dt: float, mode: String) -> void:
+    if f.get("anim") != null:
+        animate_model(f, speed, mode)
+        return
     var arms: Array = f["arms"]
     var legs: Array = f["legs"]
     var spine: Node3D = f["spine"]
@@ -1680,6 +1786,10 @@ func animate_figure(f: Dictionary, speed: float, dt: float, mode: String) -> voi
 func _process(dt: float) -> void:
     dt = min(dt, 0.05)
     time += dt
+    if load_layer and load_layer.visible:
+        load_t += dt
+        if load_t > 15.0:
+            load_layer.visible = false  # never block forever; models pop in when ready
     if key_tapped(KEY_ESCAPE) or key_tapped(KEY_P):
         toggle_pause()
     if paused_game:
@@ -1713,7 +1823,10 @@ func _process(dt: float) -> void:
             ui["dialog"].text = ""
     if dead:
         dead_t += dt
-        hero()["root"].rotation.x = lerpf(hero()["root"].rotation.x, -PI / 2.0 + 0.12, dt * 3.5)
+        if hero().get("anim") != null:
+            play_clip(hero(), "death", 1.0)
+        else:
+            hero()["root"].rotation.x = lerpf(hero()["root"].rotation.x, -PI / 2.0 + 0.12, dt * 3.5)
         if dead_t > 2.6:
             dead = false
             ui["death"].visible = false
@@ -1891,7 +2004,10 @@ func update_enemies(dt: float) -> void:
         var root: Node3D = e["root"]
         if e["state"] == "dead":
             e["dead_t"] += dt
-            root.rotation.x = lerpf(root.rotation.x, -PI / 2.0 + 0.1, dt * 4.0)
+            if e.get("anim") != null:
+                play_clip(e, "death", 1.0)
+            else:
+                root.rotation.x = lerpf(root.rotation.x, -PI / 2.0 + 0.1, dt * 4.0)
             e["bar"].visible = false
             e["bar_bg"].visible = false
             if e["dead_t"] > 26.0 and e["kind"] != "boss":
@@ -1904,6 +2020,7 @@ func update_enemies(dt: float) -> void:
             continue
         e["hurt_t"] = max(0.0, e["hurt_t"] - dt)
         e["atk_t"] = max(0.0, e["atk_t"] - dt)
+        e["atk_anim_t"] = max(0.0, e.get("atk_anim_t", 0.0) - dt)
         var to_p = p_pos - e["pos"]
         to_p.y = 0
         var dist = to_p.length()
@@ -1930,6 +2047,7 @@ func update_enemies(dt: float) -> void:
                 e["arms"][1]["sh"].rotation.x = -2.5
                 if e["windup"] <= 0.0:
                     e["arms"][1]["sh"].rotation.x = 0.6
+                    e["atk_anim_t"] = 0.55
                     if dist < reach + 1.1:
                         damage_player(e["dmg"] * rng.randf_range(0.85, 1.15))
                     if e["kind"] == "boss":
@@ -2052,22 +2170,34 @@ func update_environment(dt: float) -> void:
     var elev = sin(sun_a)
     sun.rotation = Vector3(-max(elev, -0.25) * 1.15 - 0.18, day_t * TAU * 0.55 + 0.6, 0)
     var day_f = clamp(elev * 1.6 + 0.25, 0.0, 1.0)
-    sun.light_energy = lerpf(0.12, 1.3, day_f)
-    sun.light_color = Color(0.95, 0.55, 0.35).lerp(Color(1.0, 0.94, 0.85), clamp(elev * 2.2, 0.0, 1.0))
-    sky_mat.sky_top_color = Color(0.05, 0.08, 0.18).lerp(Color(0.32, 0.5, 0.72), day_f)
-    sky_mat.sky_horizon_color = Color(0.32, 0.26, 0.3).lerp(Color(0.8, 0.83, 0.84), day_f)
-    if elev > -0.08 and elev < 0.3:
-        sky_mat.sky_horizon_color = sky_mat.sky_horizon_color.lerp(Color(0.92, 0.58, 0.36), 0.55)
-    env.ambient_light_energy = lerpf(0.22, 0.58, day_f)
+    sun.light_energy = lerpf(0.14, 1.55, day_f)
+    sun.light_color = Color(0.98, 0.45, 0.22).lerp(Color(1.0, 0.78, 0.5), clamp(elev * 2.2, 0.0, 1.0))
+    sky_mat.sky_top_color = Color(0.03, 0.06, 0.16).lerp(Color(0.1, 0.38, 0.58), day_f)
+    sky_mat.sky_horizon_color = Color(0.24, 0.16, 0.26).lerp(Color(0.98, 0.62, 0.34), day_f)
+    if elev > -0.1 and elev < 0.38:
+        sky_mat.sky_horizon_color = sky_mat.sky_horizon_color.lerp(Color(1.0, 0.5, 0.24), 0.65)
+    env.ambient_light_energy = lerpf(0.24, 0.62, day_f)
+    env.glow_intensity = lerpf(0.95, 0.45, day_f)
+    var lantern_e = lerpf(3.2, 0.7, day_f)
+    for lg in lantern_glow_mats:
+        lg.emission_energy_multiplier = lantern_e
+    if fireflies:
+        fireflies.emitting = day_f < 0.45
+        fireflies.position = p_pos + Vector3(0, 1.6, 0)
+    if petals:
+        petals.position = p_pos + Vector3(0, 7.0, 0)
+    for i in banners.size():
+        banners[i].rotation.z = sin(time * 1.9 + i * 1.37) * 0.09
+        banners[i].rotation.x = sin(time * 1.3 + i * 0.91) * 0.05
     weather_t -= dt
     if weather_t <= 0.0:
         weather_t = rng.randf_range(60.0, 110.0)
         weather = [0, 0, 0, 1, 2][rng.randi_range(0, 4)]
     rain.emitting = weather == 1
     rain.position = p_pos + Vector3(0, 24, 0)
-    var target_fog = 0.006 if weather == 2 else (0.0028 if weather == 1 else 0.0016)
+    var target_fog = 0.006 if weather == 2 else (0.0032 if weather == 1 else 0.0021)
     env.fog_density = lerpf(env.fog_density, target_fog, dt * 0.4)
-    env.fog_light_color = Color(0.76, 0.8, 0.82).lerp(Color(0.16, 0.18, 0.26), 1.0 - day_f)
+    env.fog_light_color = Color(0.92, 0.66, 0.46).lerp(Color(0.1, 0.14, 0.24), 1.0 - day_f)
 
 func update_camera(dt: float) -> void:
     var target = p_pos + Vector3(0, 1.72, 0)
@@ -2124,6 +2254,378 @@ func update_ui(dt: float) -> void:
         set_bar(ui["boss_bar"], boss["hp"] / boss["maxhp"])
 
 # ============================================================
+#  REAL MODEL ASSETS: runtime download, cache, fallback
+# ============================================================
+func register_slot(type: String, pos: Vector3, yaw: float, size: Vector3, prim: Node3D) -> void:
+    var c = int(slot_counts.get(type, 0))
+    if c >= int(slot_caps.get(type, 0)):
+        return
+    slot_counts[type] = c + 1
+    var slot = {"type": type, "pos": pos, "yaw": yaw, "size": size, "prim": prim, "applied": false}
+    model_slots.append(slot)
+    if asset_templates.has(type):
+        apply_slot(slot)
+
+func start_asset_downloads() -> void:
+    # loading overlay (non-blocking, auto-hides, 15s timeout)
+    load_layer = CanvasLayer.new()
+    load_layer.layer = 20
+    add_child(load_layer)
+    var bg := ColorRect.new()
+    bg.color = Color(0.04, 0.05, 0.09, 0.88)
+    bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+    load_layer.add_child(bg)
+    var title := Label.new()
+    title.text = "⚔  SAMURAI OPEN WORLD"
+    title.add_theme_font_size_override("font_size", 40)
+    title.add_theme_color_override("font_color", Color(1.0, 0.78, 0.5))
+    title.set_anchors_preset(Control.PRESET_CENTER)
+    title.position = Vector2(-260, -110)
+    load_layer.add_child(title)
+    load_label = Label.new()
+    load_label.text = "Real 3D model download hocche..."
+    load_label.add_theme_font_size_override("font_size", 22)
+    load_label.add_theme_color_override("font_color", Color(0.92, 0.9, 0.85))
+    load_label.set_anchors_preset(Control.PRESET_CENTER)
+    load_label.position = Vector2(-260, -30)
+    load_layer.add_child(load_label)
+    var bar_bg := ColorRect.new()
+    bar_bg.color = Color(0.2, 0.2, 0.24)
+    bar_bg.set_anchors_preset(Control.PRESET_CENTER)
+    bar_bg.position = Vector2(-260, 20)
+    bar_bg.size = Vector2(520, 16)
+    load_layer.add_child(bar_bg)
+    load_bar_fg = ColorRect.new()
+    load_bar_fg.color = Color(0.95, 0.55, 0.25)
+    load_bar_fg.set_anchors_preset(Control.PRESET_CENTER)
+    load_bar_fg.position = Vector2(-260, 20)
+    load_bar_fg.size = Vector2(4, 16)
+    load_layer.add_child(load_bar_fg)
+    var hint := Label.new()
+    hint.text = "Prothom bar internet lagbe, pore cache theke cholbe"
+    hint.add_theme_font_size_override("font_size", 17)
+    hint.add_theme_color_override("font_color", Color(0.7, 0.72, 0.75))
+    hint.set_anchors_preset(Control.PRESET_CENTER)
+    hint.position = Vector2(-260, 55)
+    load_layer.add_child(hint)
+    DirAccess.make_dir_recursive_absolute("user://model_cache")
+    asset_total = ASSETS.size()
+    asset_done = 0
+    for key in ASSETS.keys():
+        fetch_asset(key)
+
+func fetch_asset(key: String, url_idx := 0) -> void:
+    var info: Dictionary = ASSETS[key]
+    var cache_path = "user://model_cache/" + info["file"]
+    # 1) bundled with game, 2) cache from earlier download, 3) HTTP
+    for path in ["res://assets/" + info["file"], cache_path]:
+        if FileAccess.file_exists(path):
+            var bytes = FileAccess.get_file_as_bytes(path)
+            if bytes.size() > 1000 and parse_asset(key, bytes):
+                return
+    if url_idx >= info["urls"].size():
+        asset_failed(key, "all urls failed")
+        return
+    var http := HTTPRequest.new()
+    http.timeout = 25.0
+    add_child(http)
+    http.request_completed.connect(_on_asset_downloaded.bind(key, http, url_idx))
+    var err = http.request(info["urls"][url_idx])
+    if err != OK:
+        http.queue_free()
+        fetch_asset(key, url_idx + 1)
+
+func _on_asset_downloaded(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray, key: String, http: HTTPRequest, url_idx: int) -> void:
+    http.queue_free()
+    if result != HTTPRequest.RESULT_SUCCESS or code != 200 or body.size() < 1000:
+        fetch_asset(key, url_idx + 1)
+        return
+    var f = FileAccess.open("user://model_cache/" + ASSETS[key]["file"], FileAccess.WRITE)
+    if f:
+        f.store_buffer(body)
+        f.close()
+    if not parse_asset(key, body):
+        asset_failed(key, "parse error")
+
+func parse_asset(key: String, bytes: PackedByteArray) -> bool:
+    if bytes.size() < 4 or bytes.slice(0, 4).get_string_from_ascii() != "glTF":
+        return false
+    var doc := GLTFDocument.new()
+    var state := GLTFState.new()
+    if doc.append_from_buffer(bytes, "", state) != OK:
+        return false
+    var node = doc.generate_scene(state)
+    if node == null:
+        return false
+    asset_templates[key] = node
+    print("MODEL READY: ", key, " (", bytes.size() / 1024, " KB)")
+    asset_done += 1
+    update_load_ui(ASSETS[key]["label"] + " ready ✓")
+    apply_asset(key)
+    return true
+
+func asset_failed(key: String, why: String) -> void:
+    asset_done += 1
+    print("Asset fallback (primitive): ", key, " ", why)
+    update_load_ui(ASSETS[key]["label"] + " — offline, simple model cholbe")
+
+func update_load_ui(msg: String) -> void:
+    if load_label:
+        load_label.text = msg + "   (%d/%d)" % [asset_done, asset_total]
+    if load_bar_fg and asset_total > 0:
+        load_bar_fg.size.x = 520.0 * float(asset_done) / float(asset_total)
+    if asset_done >= asset_total and load_layer:
+        var tw = create_tween()
+        tw.tween_interval(0.7)
+        tw.tween_callback(func() -> void: load_layer.visible = false)
+
+func apply_asset(key: String) -> void:
+    if key == "knight":
+        apply_character_model(heroes[0], key, 1.3, Color(0.86, 0.92, 1.06), ["1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Spike_Shield", "2H_Sword"])
+        for e in enemies:
+            if e["kind"] == "bandit":
+                apply_character_model(e, key, 1.3, Color(0.42, 0.4, 0.52), ["1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Spike_Shield", "2H_Sword", "Round_Shield"])
+        for n in npcs:
+            apply_character_model(n, key, 1.26, Color(0.95, 0.88, 0.78), ["1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Spike_Shield", "2H_Sword", "1H_Sword", "Round_Shield"])
+    elif key == "rogue":
+        apply_character_model(heroes[1], key, 1.26, Color(1.06, 0.84, 0.8), ["1H_Crossbow", "2H_Crossbow", "Throwable", "Knife_Offhand"])
+    elif key == "barbarian":
+        for e in enemies:
+            if e["kind"] == "oni" or e["kind"] == "boss":
+                apply_character_model(e, key, 1.34, Color(0.92, 0.46, 0.4), ["1H_Axe_Offhand", "2H_Axe", "Mug"])
+    else:
+        for slot in model_slots:
+            if slot["type"] == key and not slot["applied"]:
+                apply_slot(slot)
+
+func apply_slot(slot: Dictionary) -> void:
+    var key: String = slot["type"]
+    if not asset_templates.has(key) or slot["applied"]:
+        return
+    slot["applied"] = true
+    var inst: Node3D = asset_templates[key].duplicate()
+    var bounds: Vector3 = ASSET_BOUNDS[key]
+    var size: Vector3 = slot["size"]
+    inst.scale = Vector3(size.x / bounds.x, size.y / bounds.y, size.z / bounds.z)
+    inst.position = slot["pos"] + Vector3(0, size.y * 0.5 - 0.15, 0)
+    inst.rotation.y = slot["yaw"]
+    add_child(inst)
+    if is_instance_valid(slot["prim"]):
+        slot["prim"].visible = false
+
+func tint_model(node: Node, tint: Color) -> void:
+    if node is MeshInstance3D:
+        var mi := node as MeshInstance3D
+        for i in mi.mesh.get_surface_count():
+            var m = mi.get_surface_override_material(i)
+            if m == null:
+                m = mi.mesh.surface_get_material(i)
+            if m is BaseMaterial3D:
+                var dup = m.duplicate()
+                dup.albedo_color = tint
+                dup.roughness = 0.52
+                dup.metallic_specular = 0.7
+                dup.rim_enabled = true
+                dup.rim = 0.42
+                dup.rim_tint = 0.72
+                dup.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+                mi.set_surface_override_material(i, dup)
+    for c in node.get_children():
+        tint_model(c, tint)
+
+func find_anim_player(node: Node) -> AnimationPlayer:
+    if node is AnimationPlayer:
+        return node
+    for c in node.get_children():
+        var found = find_anim_player(c)
+        if found:
+            return found
+    return null
+
+func pick_clip(player: AnimationPlayer, names: Array) -> String:
+    var list = player.get_animation_list()
+    for want in names:
+        if list.has(want):
+            return want
+    for want in names:
+        for have in list:
+            if String(want).to_lower() in String(have).to_lower():
+                return have
+    return ""
+
+func apply_character_model(f: Dictionary, key: String, model_scale: float, tint: Color, hide_nodes: Array) -> void:
+    if not asset_templates.has(key) or f.get("anim") != null:
+        return
+    var inst: Node3D = asset_templates[key].duplicate()
+    inst.scale = Vector3.ONE * model_scale
+    var stack: Array = [inst]
+    while not stack.is_empty():
+        var n = stack.pop_back()
+        if n.name in hide_nodes:
+            n.visible = false
+        for c in n.get_children():
+            stack.append(c)
+    tint_model(inst, tint)
+    f["root"].add_child(inst)
+    f["model"] = inst
+    if is_instance_valid(f.get("body")):
+        f["body"].visible = false
+    var player = find_anim_player(inst)
+    if player:
+        f["anim"] = player
+        f["clips"] = {
+            "idle": pick_clip(player, ["Idle", "Unarmed_Idle"]),
+            "walk": pick_clip(player, ["Walking_A", "Walking"]),
+            "run": pick_clip(player, ["Running_A", "Running"]),
+            "attack": pick_clip(player, ["1H_Melee_Attack_Chop", "Melee_Attack"]),
+            "attack2": pick_clip(player, ["1H_Melee_Attack_Slice_Horizontal", "Melee_Attack"]),
+            "attack3": pick_clip(player, ["1H_Melee_Attack_Slice_Diagonal", "2H_Melee_Attack_Spin", "Melee_Attack"]),
+            "death": pick_clip(player, ["Death_A", "Death"]),
+            "jump": pick_clip(player, ["Jump_Idle", "Jump"]),
+            "hit": pick_clip(player, ["Hit_A", "Hit"]),
+        }
+        for k in ["idle", "walk", "run"]:
+            var clip_name: String = f["clips"].get(k, "")
+            if clip_name != "" and player.has_animation(clip_name):
+                player.get_animation(clip_name).loop_mode = Animation.LOOP_LINEAR
+        play_clip(f, "idle", 1.0)
+
+func play_clip(f: Dictionary, key: String, speed_scale: float) -> void:
+    var player: AnimationPlayer = f.get("anim")
+    if player == null:
+        return
+    var clip_name: String = f.get("clips", {}).get(key, "")
+    if clip_name == "":
+        return
+    player.speed_scale = speed_scale
+    if f.get("cur_clip", "") != key or not player.is_playing():
+        f["cur_clip"] = key
+        player.play(clip_name, 0.18)
+
+func animate_model(f: Dictionary, speed: float, mode: String) -> void:
+    if mode == "attack" or f.get("atk_anim_t", 0.0) > 0.0:
+        var key = ["attack", "attack2", "attack3"][atk_step % 3] if f in heroes else "attack"
+        play_clip(f, key, 1.55)
+    elif mode == "glide" or mode == "air" or mode == "climb":
+        play_clip(f, "jump", 0.7)
+    elif mode == "swim":
+        play_clip(f, "walk", 1.3)
+    elif speed > 6.2:
+        play_clip(f, "run", clamp(speed / 7.2, 0.85, 1.35))
+    elif speed > 0.4:
+        play_clip(f, "walk", clamp(speed / 2.6, 0.8, 1.9))
+    else:
+        play_clip(f, "idle", 1.0)
+
+# ============================================================
+#  ATMOSPHERE: petals, fireflies, light shafts, banners, paths
+# ============================================================
+func build_atmosphere() -> void:
+    # falling sakura petals around player
+    petals = GPUParticles3D.new()
+    petals.amount = 420
+    petals.lifetime = 6.0
+    petals.preprocess = 6.0
+    var pp := ParticleProcessMaterial.new()
+    pp.direction = Vector3(0.35, -1, 0.15)
+    pp.spread = 24.0
+    pp.initial_velocity_min = 0.7
+    pp.initial_velocity_max = 1.5
+    pp.gravity = Vector3(0.25, -0.55, 0.1)
+    pp.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+    pp.emission_box_extents = Vector3(30, 2, 30)
+    pp.scale_min = 0.7
+    pp.scale_max = 1.4
+    pp.color = Color(0.98, 0.72, 0.8, 0.9)
+    petals.process_material = pp
+    var petal_mesh := SphereMesh.new()
+    petal_mesh.radius = 0.07
+    petal_mesh.height = 0.05
+    petal_mesh.radial_segments = 6
+    petal_mesh.rings = 3
+    petal_mesh.material = alpha_mat(Color(0.98, 0.7, 0.8, 0.9))
+    petals.draw_pass_1 = petal_mesh
+    add_child(petals)
+    # fireflies (night)
+    fireflies = GPUParticles3D.new()
+    fireflies.amount = 160
+    fireflies.lifetime = 4.5
+    fireflies.preprocess = 4.5
+    fireflies.emitting = false
+    var fp := ParticleProcessMaterial.new()
+    fp.direction = Vector3(0, 0.25, 0)
+    fp.spread = 180.0
+    fp.initial_velocity_min = 0.3
+    fp.initial_velocity_max = 0.9
+    fp.gravity = Vector3.ZERO
+    fp.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+    fp.emission_box_extents = Vector3(26, 2.2, 26)
+    fp.color = Color(0.75, 1.0, 0.45, 1.0)
+    fireflies.process_material = fp
+    var ff_mesh := SphereMesh.new()
+    ff_mesh.radius = 0.045
+    ff_mesh.height = 0.09
+    ff_mesh.radial_segments = 6
+    ff_mesh.rings = 4
+    ff_mesh.material = glow_mat(Color(0.75, 1.0, 0.45), 3.0)
+    fireflies.draw_pass_1 = ff_mesh
+    add_child(fireflies)
+    # fake god-ray shafts in pine forest + bamboo
+    var shaft_mat = alpha_mat(Color(1.0, 0.78, 0.45, 0.1), 1.0)
+    shaft_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    shaft_mat.no_depth_test = false
+    for k in 26:
+        var x = rng.randf_range(130, 260) if k < 16 else rng.randf_range(140, 230)
+        var z = rng.randf_range(-220, -40) if k < 16 else rng.randf_range(30, 120)
+        var h = ground_h(x, z)
+        if h < 0.5:
+            continue
+        var shaft = cyl(self, 0.6, 2.6, 26.0, shaft_mat, Vector3(x, h + 11.0, z), Vector3(0.32, 0, 0.18), 10)
+        shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    # nobori banners along village road + castle approach
+    var banner_cols = [Color(0.72, 0.18, 0.14), Color(0.14, 0.3, 0.55), Color(0.9, 0.85, 0.75), Color(0.16, 0.42, 0.3)]
+    var banner_spots: Array = []
+    for k in 8:
+        banner_spots.append(Vector3(-5.6 if k % 2 == 0 else 5.6, 0, 80 - k * 12))
+    for k in 5:
+        banner_spots.append(Vector3(-6.2 if k % 2 == 0 else 6.2, 0, -96 - k * 13))
+    for i in banner_spots.size():
+        var bp: Vector3 = banner_spots[i]
+        var bh = ground_h(bp.x, bp.z)
+        var pole = node3(self, Vector3(bp.x, bh, bp.z))
+        cyl(pole, 0.05, 0.07, 4.6, mat(C_WOOD_D, "wood_dark"), Vector3(0, 2.3, 0), Vector3.ZERO, 8)
+        var flag = node3(pole, Vector3(0, 4.45, 0))
+        var cloth = box(flag, Vector3(0.85, 2.5, 0.04), mat(banner_cols[i % 4], "fabric"), Vector3(0.48 if bp.x < 0 else -0.48, -1.3, 0))
+        cloth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        box(flag, Vector3(0.85, 0.34, 0.05), mat(Color(0.95, 0.92, 0.85), "fabric"), Vector3(0.48 if bp.x < 0 else -0.48, -0.55, 0))
+        banners.append(flag)
+    # stone path slabs on main road
+    var slab_t: Array = []
+    for k in 130:
+        var z = 92.0 - k * 2.3
+        var x = rng.randf_range(-1.7, 1.7)
+        slab_t.append(Transform3D(Basis(Vector3.UP, rng.randf_range(-0.16, 0.16)).scaled(Vector3(rng.randf_range(0.8, 1.25), 1, rng.randf_range(0.8, 1.2))), Vector3(x, ground_h(x, z) + 0.07, z)))
+    var slab := CylinderMesh.new()
+    slab.top_radius = 0.62
+    slab.bottom_radius = 0.72
+    slab.height = 0.13
+    slab.radial_segments = 7
+    scatter_multimesh(slab, mat(Color(0.48, 0.46, 0.44), "stone"), slab_t)
+    # wooden fences flanking village street
+    for side in [-1.0, 1.0]:
+        for k in 22:
+            var x = side * 8.5
+            var z = 84.0 - k * 4.4
+            if abs(z - 45.0) < 5.0:
+                continue
+            var fh = ground_h(x, z)
+            cyl(self, 0.06, 0.08, 1.15, mat(C_WOOD_D, "wood_dark"), Vector3(x, fh + 0.55, z), Vector3.ZERO, 7)
+            if k < 21:
+                box(self, Vector3(0.07, 0.12, 4.4), mat(C_WOOD, "wood"), Vector3(x, fh + 0.92, z - 2.2))
+                box(self, Vector3(0.07, 0.12, 4.4), mat(C_WOOD, "wood"), Vector3(x, fh + 0.5, z - 2.2))
+
+
+# ============================================================
 #  READY
 # ============================================================
 func _ready() -> void:
@@ -2142,5 +2644,7 @@ func _ready() -> void:
     heroes[0]["root"].rotation.y = p_yaw
     spawn_enemies()
     build_npcs()
+    build_atmosphere()
     build_ui()
+    start_asset_downloads()
     show_dialog("Ren: The valley of the oni... Yuna, stay close. (Swap with party icons / 1-2)")

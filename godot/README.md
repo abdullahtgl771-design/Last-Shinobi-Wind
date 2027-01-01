@@ -20,3 +20,8 @@ Space jump (hold falling = glide), Shift sprint, 1/2 swap, F interact, Esc pause
 ## Build
 GitHub Actions workflow `build-godot-apk.yml` exports the Android APK
 (artifact: Shinobi-Godot-APK).
+
+## 3D model credits (CC0)
+- Characters: KayKit Adventurers (Knight, Rogue_Hooded, Barbarian) by Kay Lousberg — CC0 1.0, downloaded at runtime from GitHub/jsDelivr, cached in user://model_cache.
+- Buildings/trees: Japanese wooden house, castle, torii gate, pagoda, cherry blossom tree from Mint free library — CC0 1.0, downloaded at runtime.
+- First launch needs internet (~24 MB); afterwards models load from cache. Offline first launch falls back to simple primitive models.
