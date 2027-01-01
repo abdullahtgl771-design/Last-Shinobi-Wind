@@ -86,6 +86,7 @@ nav div{text-align:center;cursor:pointer;min-width:64px}nav .ic{font-size:20px;d
 .eps{display:grid;grid-template-columns:repeat(6,1fr);gap:9px;padding:0 16px}
 .ep{background:#161616;text-align:center;padding:13px 0;border-radius:10px;font-size:14px;cursor:pointer}
 .ep.on{background:#e94560;font-weight:800}.ep.done{color:#e94560}
+.watchbox{margin:16px;background:#111;border:1px solid #262626;border-radius:14px;padding:14px}.watchbox h2{padding:0 0 12px;font-size:16px}.watchlist{display:grid;gap:8px}.watchitem{display:block;background:#1b1b1b;border:1px solid #303030;border-radius:10px;padding:12px;color:#fff;text-decoration:none;font-size:13px}.watchbox p{font-size:11px;color:#888;margin-top:10px}
 .addlink{margin:16px;background:#111;border:1px dashed #333;border-radius:14px;padding:16px}
 .addlink p{font-size:13.5px;color:#bbb;line-height:1.5;margin-bottom:12px}
 .addlink input{width:100%;background:#000;border:1px solid #2a2a2a;border-radius:10px;color:#fff;padding:13px;font-size:13px;outline:0;margin-bottom:10px}
@@ -205,13 +206,13 @@ const FALLBACK=[
  {id:11,title:"Chainsaw Man",score:8.5,year:2022,eps:12,genres:["Action"],img:"",banner:"",desc:"Denji and his chainsaw devil Pochita.",c:"#c0392b,#f39c12"},
  {id:12,title:"Spirited Away",score:8.6,year:2001,eps:1,genres:["Fantasy"],img:"",banner:"",desc:"Chihiro is trapped in the spirit world.",c:"#117a65,#f9e79f"}];
 
-const FIELDS=`id title{english romaji} coverImage{extraLarge large} bannerImage averageScore seasonYear episodes format genres description(asHtml:false) trailer{id site}`;
+const FIELDS=`id title{english romaji} coverImage{extraLarge large} bannerImage averageScore seasonYear episodes format genres description(asHtml:false) trailer{id site} streamingEpisodes{title url site}`;
 function norm(m){return{id:m.id,title:(m.title&&(m.title.english||m.title.romaji))||"Unknown",
  img:m.coverImage?(m.coverImage.extraLarge||m.coverImage.large||""):"",banner:m.bannerImage||"",
  score:m.averageScore?+(m.averageScore/10).toFixed(1):0,year:m.seasonYear||"",eps:m.episodes||1,
  format:m.format||"TV",genres:m.genres||[],
  desc:(m.description||"").replace(/<[^>]+>/g,"").slice(0,420),
- trailer:(m.trailer&&m.trailer.site==="youtube")?m.trailer.id:"",c:"#1a1a2e,#e94560"}}
+ trailer:(m.trailer&&m.trailer.site==="youtube")?m.trailer.id:"",watchLinks:(m.streamingEpisodes||[]).filter(x=>x&&x.url&&/^https:\/\//i.test(x.url)).slice(0,12).map(x=>({title:x.title||"Watch episode",site:x.site||"Official site",url:x.url})),c:"#1a1a2e,#e94560"}}
 async function fetchT(url,opts,ms){
  const c=new AbortController();const h=setTimeout(()=>c.abort(),ms||9000);
  try{return await fetch(url,Object.assign({},opts||{},{signal:c.signal}))}
@@ -251,7 +252,7 @@ function normJikan(m){
   eps:m.episodes||1,format:(m.type||"TV").toUpperCase(),
   genres:(m.genres||[]).map(g=>g.name),
   desc:(m.synopsis||"").replace(/\s+/g," ").slice(0,420),
-  trailer:(m.trailer&&m.trailer.youtube_id)||"",c:"#1a1a2e,#e94560"}}
+  trailer:(m.trailer&&m.trailer.youtube_id)||"",watchLinks:[],c:"#1a1a2e,#e94560"}}
 async function fetchJikan(kind,genre,search){
  let url;
  const gid=(genre&&genre!=="All")?JIKAN_GENRES[genre]:null;
@@ -378,6 +379,11 @@ function toggleList(){
  else{myList.unshift(cur);toast("Added to My List")}
  store.set("list",myList);openDetail(cur.id,true)}
 
+function officialLinksHTML(a){
+ const items=(a.watchLinks||[]).filter(x=>x&&typeof x.url==="string"&&/^https:\/\//i.test(x.url)).slice(0,12);
+ if(!items.length)return "";
+ return `<div class="watchbox"><h2>Official streaming links</h2><div class="watchlist">${items.map(x=>`<a class="watchitem" href="${esc(x.url)}">${esc(x.site||"Official site")} · ${esc(x.title||"Watch episode")}</a>`).join("")}</div><p>Opens the provider page.</p></div>`;
+}
 function openDetail(id,keepEp){
  cur=cache[id]||myList.find(a=>a.id===id)||FALLBACK.find(a=>a.id===id);
  if(!cur)return;
@@ -413,6 +419,7 @@ function openDetail(id,keepEp){
    <button class="btn dark" onclick="toggleList()">${inList(a.id)?icon("check")+"In List":icon("plus")+"My List"}</button>
    <button class="btn dark" onclick="shareTitle()">${icon("share")}Share</button>
   </div></div>
+ ${officialLinksHTML(a)}
  ${link?"":`<div class="addlink">
    <p>${icon("film")}No video has been added for this episode yet. Add your own video link (mp4) to watch it here — your progress will be saved. ${a.trailer?"Or watch the trailer.":""}</p>
    <input id="linkInput" placeholder="https://.../video.mp4">
