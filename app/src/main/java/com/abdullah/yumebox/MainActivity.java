@@ -84,7 +84,7 @@ public class MainActivity extends Activity {
                     if (now - lastBack < 2000) finish();
                     else {
                         lastBack = now;
-                        Toast.makeText(this, "Ber hote abar back chap dao", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, "Press back again to exit", Toast.LENGTH_SHORT).show();
                     }
                 }
             });

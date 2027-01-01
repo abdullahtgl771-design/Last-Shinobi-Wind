@@ -109,16 +109,16 @@ nav div{text-align:center;cursor:pointer;min-width:64px}nav .ic{font-size:20px;d
 
 <div id="view-browse" class="view">
   <header><div class="logoWrap"><span data-logo></span><div class="logo">Browse</div></div><div class="hicons"><span onclick="go('profile')" data-icon="user"></span></div></header>
-  <div class="search"><span data-icon="search"></span><input id="q" placeholder="Anime khujo... (Naruto, Frieren)" oninput="debSearch()"></div>
+  <div class="search"><span data-icon="search"></span><input id="q" placeholder="Search anime... (Naruto, Frieren)" oninput="debSearch()"></div>
   <div class="chips" id="gchips"></div>
   <div class="grid" id="results"></div>
-  <div class="empty" id="browseEmpty" style="display:none">Kichu pawa gelo na dost<br>Onno nam diye try koro</div>
+  <div class="empty" id="browseEmpty" style="display:none">Nothing found<br>Try a different title</div>
 </div>
 
 <div id="view-list" class="view">
   <header><div class="logoWrap"><span data-logo></span><div class="logo">My <b>List</b></div></div></header>
   <div class="grid" id="mylist"></div>
-  <div class="empty" id="listEmpty">List khali dost<br>Anime-er details theke My List chap dao</div>
+  <div class="empty" id="listEmpty">Your list is empty<br>Add titles from their details page</div>
 </div>
 
 <div id="view-profile" class="view">
@@ -133,9 +133,9 @@ nav div{text-align:center;cursor:pointer;min-width:64px}nav .ic{font-size:20px;d
       <div class="stat"><b id="stEp">0</b><span>Episodes</span></div>
     </div>
     <div class="menurow" onclick="go('list')"><span><span data-icon="heart"></span>My List</span><span class="chev" data-icon="chev"></span></div>
-    <div class="menurow" onclick="toast('Shighroi asche dost')"><span><span data-icon="download"></span>Downloads</span><span class="chev" data-icon="chev"></span></div>
-    <div class="menurow" onclick="toast('YumeBox v1.0 — Abdullah-r app')"><span><span data-icon="info"></span>About YumeBox</span><span class="chev" data-icon="chev"></span></div>
-    <div class="menurow" onclick="clearData()"><span style="color:#e94560"><span data-icon="trash"></span>Sob data muche felo</span><span class="chev" data-icon="chev"></span></div>
+    <div class="menurow" onclick="toast('Coming soon')"><span><span data-icon="download"></span>Downloads</span><span class="chev" data-icon="chev"></span></div>
+    <div class="menurow" onclick="toast('YumeBox v1.0')"><span><span data-icon="info"></span>About YumeBox</span><span class="chev" data-icon="chev"></span></div>
+    <div class="menurow" onclick="clearData()"><span style="color:#e94560"><span data-icon="trash"></span>Clear all data</span><span class="chev" data-icon="chev"></span></div>
   </div>
 </div>
 
@@ -192,18 +192,18 @@ let myList=store.get("list",[]), progress=store.get("progress",{}), links=store.
 let cache={}, heroItems=[], heroIdx=0, heroTimer=null, cur=null, curEp=1, curGenre="All", browseGenre="All";
 
 const FALLBACK=[
- {id:1,title:"Jujutsu Kaisen",score:8.6,year:2020,eps:24,genres:["Action"],img:"",banner:"",desc:"Yuji Itadori cursed finger kheye Sukuna-r host hoye jay.",c:"#1a1a2e,#e94560"},
- {id:2,title:"Demon Slayer",score:8.7,year:2019,eps:26,genres:["Action"],img:"",banner:"",desc:"Tanjiro bon-ke manush banate demon shikar kore.",c:"#0f3460,#e94560"},
- {id:3,title:"One Piece",score:8.9,year:1999,eps:1100,genres:["Adventure"],img:"",banner:"",desc:"Luffy-r pirate king howar jatra.",c:"#f39c12,#e74c3c"},
- {id:4,title:"Frieren",score:9.1,year:2023,eps:28,genres:["Fantasy"],img:"",banner:"",desc:"Elf mage Frieren-er manush bojhar golpo.",c:"#16a085,#a3e4d7"},
- {id:5,title:"Solo Leveling",score:8.6,year:2024,eps:12,genres:["Action"],img:"",banner:"",desc:"Durbol hunter theke sobcheye shoktishali.",c:"#4a235a,#9b59b6"},
- {id:6,title:"Your Name",score:8.9,year:2016,eps:1,genres:["Romance"],img:"",banner:"",desc:"Duijon oporichito-r shorir bodol hoye jay.",c:"#2e86c1,#f5b7b1"},
- {id:7,title:"Spy x Family",score:8.5,year:2022,eps:25,genres:["Comedy"],img:"",banner:"",desc:"Spy, assassin ar telepath — ekta nakol poribar.",c:"#27ae60,#f9e79f"},
- {id:8,title:"Attack on Titan",score:9.0,year:2013,eps:89,genres:["Drama"],img:"",banner:"",desc:"Titan-der theke bachte manush-er lorai.",c:"#2c3e50,#95a5a6"},
- {id:9,title:"Naruto",score:8.4,year:2002,eps:220,genres:["Action"],img:"",banner:"",desc:"Naruto-r Hokage howar sopno.",c:"#e67e22,#f1c40f"},
- {id:10,title:"Death Note",score:9.0,year:2006,eps:37,genres:["Thriller"],img:"",banner:"",desc:"Ekta notebook, jekhane nam likhle manush more.",c:"#111111,#666666"},
- {id:11,title:"Chainsaw Man",score:8.5,year:2022,eps:12,genres:["Action"],img:"",banner:"",desc:"Denji ar tar chainsaw devil Pochita.",c:"#c0392b,#f39c12"},
- {id:12,title:"Spirited Away",score:8.6,year:2001,eps:1,genres:["Fantasy"],img:"",banner:"",desc:"Chihiro spirit world-e atke jay.",c:"#117a65,#f9e79f"}];
+ {id:1,title:"Jujutsu Kaisen",score:8.6,year:2020,eps:24,genres:["Action"],img:"",banner:"",desc:"Yuji Itadori swallows a cursed finger and becomes the host of Sukuna.",c:"#1a1a2e,#e94560"},
+ {id:2,title:"Demon Slayer",score:8.7,year:2019,eps:26,genres:["Action"],img:"",banner:"",desc:"Tanjiro hunts demons to turn his sister back into a human.",c:"#0f3460,#e94560"},
+ {id:3,title:"One Piece",score:8.9,year:1999,eps:1100,genres:["Adventure"],img:"",banner:"",desc:"Luffy sets sail to become the Pirate King.",c:"#f39c12,#e74c3c"},
+ {id:4,title:"Frieren",score:9.1,year:2023,eps:28,genres:["Fantasy"],img:"",banner:"",desc:"Elf mage Frieren journeys to understand humans.",c:"#16a085,#a3e4d7"},
+ {id:5,title:"Solo Leveling",score:8.6,year:2024,eps:12,genres:["Action"],img:"",banner:"",desc:"The weakest hunter rises to become the strongest.",c:"#4a235a,#9b59b6"},
+ {id:6,title:"Your Name",score:8.9,year:2016,eps:1,genres:["Romance"],img:"",banner:"",desc:"Two strangers mysteriously swap bodies.",c:"#2e86c1,#f5b7b1"},
+ {id:7,title:"Spy x Family",score:8.5,year:2022,eps:25,genres:["Comedy"],img:"",banner:"",desc:"A spy, an assassin and a telepath form a fake family.",c:"#27ae60,#f9e79f"},
+ {id:8,title:"Attack on Titan",score:9.0,year:2013,eps:89,genres:["Drama"],img:"",banner:"",desc:"Humanity fights to survive against the Titans.",c:"#2c3e50,#95a5a6"},
+ {id:9,title:"Naruto",score:8.4,year:2002,eps:220,genres:["Action"],img:"",banner:"",desc:"Naruto dreams of becoming Hokage.",c:"#e67e22,#f1c40f"},
+ {id:10,title:"Death Note",score:9.0,year:2006,eps:37,genres:["Thriller"],img:"",banner:"",desc:"A notebook that kills anyone whose name is written in it.",c:"#111111,#666666"},
+ {id:11,title:"Chainsaw Man",score:8.5,year:2022,eps:12,genres:["Action"],img:"",banner:"",desc:"Denji and his chainsaw devil Pochita.",c:"#c0392b,#f39c12"},
+ {id:12,title:"Spirited Away",score:8.6,year:2001,eps:1,genres:["Fantasy"],img:"",banner:"",desc:"Chihiro is trapped in the spirit world.",c:"#117a65,#f9e79f"}];
 
 const FIELDS=`id title{english romaji} coverImage{extraLarge large} bannerImage averageScore seasonYear episodes format genres description(asHtml:false) trailer{id site}`;
 function norm(m){return{id:m.id,title:(m.title&&(m.title.english||m.title.romaji))||"Unknown",
@@ -334,7 +334,7 @@ async function loadHome(){
  }catch(e){
   if(!fresh){
    paintHome(FALLBACK,[...FALLBACK].sort((a,b)=>b.score-a.score),FALLBACK.slice(4,10));
-   toast("Internet nai — sample data dekhacche")}}
+   toast("Offline — showing sample data")}}
  renderContinue()}
 
 let searchTimer=null;
@@ -366,16 +366,16 @@ function renderProfile(){
  $("stWatch").textContent=Object.keys(progress).length;
  $("stEp").textContent=Object.values(progress).reduce((s,p)=>s+(p.ep||1),0)}
 function clearData(){
- if(!confirm("Sob data muche felba? My List, progress sob jabe."))return;
+ if(!confirm("Clear all data? Your list and progress will be removed."))return;
  myList=[];progress={};links={};
  store.set("list",myList);store.set("progress",progress);store.set("links",links);
- renderProfile();renderContinue();toast("Sob data muche fela hoise")}
+ renderProfile();renderContinue();toast("All data cleared")}
 function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");
  clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2400)}
 function inList(id){return myList.some(a=>a.id===id)}
 function toggleList(){
- if(inList(cur.id)){myList=myList.filter(a=>a.id!==cur.id);toast("My List theke sorano hoise")}
- else{myList.unshift(cur);toast("My List-e jog hoise")}
+ if(inList(cur.id)){myList=myList.filter(a=>a.id!==cur.id);toast("Removed from My List")}
+ else{myList.unshift(cur);toast("Added to My List")}
  store.set("list",myList);openDetail(cur.id,true)}
 
 function openDetail(id,keepEp){
@@ -407,17 +407,17 @@ function openDetail(id,keepEp){
  </div>
  <div class="info"><h1>${esc(a.title)}</h1>
   <div class="meta">${icon("star")} ${a.score||"-"} · ${esc(a.genres.join(" · "))} · ${a.year||""} · ${a.eps} episode</div>
-  <div class="desc">${esc(a.desc||"Description nai.")}</div>
+  <div class="desc">${esc(a.desc||"No description available.")}</div>
   <div class="actions">
    <button class="btn red" onclick="togglePlay()">${icon("play")}Play E${curEp}</button>
    <button class="btn dark" onclick="toggleList()">${inList(a.id)?icon("check")+"In List":icon("plus")+"My List"}</button>
    <button class="btn dark" onclick="shareTitle()">${icon("share")}Share</button>
   </div></div>
  ${link?"":`<div class="addlink">
-   <p>${icon("film")}Ei episode-er video ekhono jog kora nai. Nijer video link (mp4) bosale ekhanei cholbe, progress-o mone thakbe. ${a.trailer?"Na hole trailer dekho.":""}</p>
+   <p>${icon("film")}No video has been added for this episode yet. Add your own video link (mp4) to watch it here — your progress will be saved. ${a.trailer?"Or watch the trailer.":""}</p>
    <input id="linkInput" placeholder="https://.../video.mp4">
-   <button class="btn red" style="width:100%" onclick="saveLink()">Video link jog koro</button>
-   ${a.trailer?`<button class="btn dark" style="width:100%;margin-top:9px" onclick="playTrailer()">${icon("play")}Trailer dekho</button>`:""}
+   <button class="btn red" style="width:100%" onclick="saveLink()">Add Video Link</button>
+   ${a.trailer?`<button class="btn dark" style="width:100%;margin-top:9px" onclick="playTrailer()">${icon("play")}Watch Trailer</button>`:""}
  </div>`}
  <h2>Episodes</h2><div class="eps">${epsHTML}</div>`;
  $("detail").classList.add("on");$("detail").scrollTop=0;
@@ -426,17 +426,17 @@ function openDetail(id,keepEp){
    const p=progress[a.id];if(p&&p.ep===curEp&&p.t>5&&p.t<v.duration-10)v.currentTime=p.t;onTime()});
   v.addEventListener("play",()=>$("playBtn").innerHTML=icon("pause"));
   v.addEventListener("pause",()=>$("playBtn").innerHTML=icon("play"));
-  v.addEventListener("ended",()=>{toast("Episode sesh");nextEp()})}}
+  v.addEventListener("ended",()=>{toast("Episode finished");nextEp()})}}
 function closeDetail(){const v=$("vid");if(v)v.pause();$("detail").classList.remove("on");renderContinue()}
 function setEp(n){curEp=n;openDetail(cur.id,true)}
-function nextEp(){if(curEp<(cur.eps||1)){curEp++;openDetail(cur.id,true)}else toast("Last episode dost")}
+function nextEp(){if(curEp<(cur.eps||1)){curEp++;openDetail(cur.id,true)}else toast("This is the last episode")}
 function fmt(s){if(!isFinite(s))return"--:--";s=Math.floor(s);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
 function onTime(){const v=$("vid");if(!v)return;
  $("fill").style.width=(v.duration?v.currentTime/v.duration*100:0)+"%";
  $("tcur").textContent=fmt(v.currentTime);$("tdur").textContent=fmt(v.duration);
  progress[cur.id]={t:v.currentTime,dur:v.duration||0,ep:curEp};store.set("progress",progress)}
 function togglePlay(){const v=$("vid");
- if(!v){toast("Age nijer video link jog koro");return}
+ if(!v){toast("Add your video link first");return}
  v.paused?v.play():v.pause()}
 function skip(s){const v=$("vid");if(v)v.currentTime=Math.max(0,v.currentTime+s)}
 function seekBar(e){const v=$("vid");if(!v||!v.duration)return;
@@ -445,14 +445,14 @@ function cycleSpeed(el){const v=$("vid");const rates=[1,1.25,1.5,2,0.5];
  const cur2=v?v.playbackRate:1;const nx=rates[(rates.indexOf(cur2)+1)%rates.length];
  if(v)v.playbackRate=nx;el.textContent=nx.toFixed(2).replace(/0$/,"")+"x"}
 function goFull(){const b=$("playerBox");
- if(b.requestFullscreen)b.requestFullscreen();else toast("Fullscreen support nai")}
+ if(b.requestFullscreen)b.requestFullscreen();else toast("Fullscreen is not supported")}
 function saveLink(){const u=$("linkInput").value.trim();
- if(!/^https?:\/\//.test(u)){toast("Thik link dao dost");return}
- links[cur.id+"_"+curEp]=u;store.set("links",links);toast("Video jog hoise");openDetail(cur.id,true)}
+ if(!/^https?:\/\//.test(u)){toast("Please enter a valid link");return}
+ links[cur.id+"_"+curEp]=u;store.set("links",links);toast("Video added");openDetail(cur.id,true)}
 function playTrailer(){const b=$("playerBox");
  b.innerHTML=`<iframe src="https://www.youtube.com/embed/${esc(cur.trailer)}?autoplay=1&rel=0" allow="autoplay;fullscreen" allowfullscreen></iframe>
  <div class="ptop"><span onclick="openDetail(${cur.id},true)" style="cursor:pointer">${icon("back")}</span><span>Trailer</span><span></span></div>`}
-function shareTitle(){const text="YumeBox-e "+cur.title+" dekhtesi";
+function shareTitle(){const text="Watching "+cur.title+" on YumeBox";
  if(navigator.share)navigator.share({title:"YumeBox",text}).catch(()=>{});
  else toast(text)}
 window.__yumeBack=function(){
