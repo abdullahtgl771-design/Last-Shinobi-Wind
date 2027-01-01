@@ -330,7 +330,8 @@ async function loadAnimeSaviDetails(id){
     return '<div class="ep" onclick="selectAnimeSaviEpisode('+i+')" title="'+esc(ep.title||("Episode "+n))+'">'+n+'</div>';
    }).join("");
    $("episodesHeading").textContent="Episodes · "+episodes.length;
-   cur.eps=episodes.length;cur.animeSaviEpisodes=episodes;\n   const meta=$("animeMeta");if(meta)meta.textContent=(cur.score||"-")+" · "+cur.genres.join(" · ")+" · "+(cur.year||"")+" · "+episodes.length+" episode";
+   cur.eps=episodes.length;cur.animeSaviEpisodes=episodes;
+   const meta=$("animeMeta");if(meta)meta.textContent=(cur.score||"-")+" · "+cur.genres.join(" · ")+" · "+(cur.year||"")+" · "+episodes.length+" episode";
   }else if(result.complete===true||root.complete===true){
    $("episodesHeading").textContent="Episodes · 0";
    $("episodesGrid").innerHTML='<div class="empty">No published episodes</div>';
