@@ -61,6 +61,17 @@ nav div{text-align:center;cursor:pointer;min-width:64px}nav .ic{font-size:20px;d
 #detail{position:fixed;inset:0;background:#000;z-index:50;overflow-y:auto;display:none;padding-bottom:40px}
 #detail.on{display:block}
 .player{position:relative;aspect-ratio:16/9;background:#0d0d1a;overflow:hidden}
+.player .bannerimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55}
+.ptop{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:14px 16px;background:linear-gradient(#000b,transparent);z-index:5;font-size:14px}
+.pcenter{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:46px;z-index:4}
+.pcenter .skip{font-size:15px;font-weight:700;text-shadow:0 2px 8px #000;cursor:pointer;padding:14px}
+.playbtn{width:66px;height:66px;border-radius:50%;background:#ffffffe8;color:#000;display:flex;align-items:center;justify-content:center;font-size:27px;cursor:pointer}
+.pbottom{position:absolute;bottom:0;left:0;right:0;padding:12px 16px 14px;background:linear-gradient(transparent,#000d);z-index:5}
+.bar{height:5px;background:#555;border-radius:99px;position:relative;cursor:pointer}
+.fill{width:0;height:100%;background:#fff;border-radius:99px;box-shadow:0 0 10px #ffffff88;position:relative}
+.fill:after{content:"";position:absolute;right:-6px;top:50%;transform:translateY(-50%);width:13px;height:13px;background:#fff;border-radius:50%;box-shadow:0 0 8px #fff}
+.times{display:flex;justify-content:space-between;font-size:12px;margin-top:7px;color:#ddd}
+.tools{display:flex;gap:18px;margin-top:10px;font-size:13px;align-items:center}.tools span{cursor:pointer}
 .info{padding:18px 16px 4px}.info h1{font-size:22px;line-height:1.2}
 .meta{color:#999;font-size:13px;margin:8px 0}.desc{color:#ccc;font-size:14px;line-height:1.55}
 .gchips{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
@@ -167,7 +178,7 @@ const LOGO='<svg class="logoMark" viewBox="0 0 48 48"><defs><linearGradient id="
 
 const store={get(k,d){try{return JSON.parse(localStorage.getItem("yume_"+k))??d}catch(e){return d}},
              set(k,v){try{localStorage.setItem("yume_"+k,JSON.stringify(v))}catch(e){}}};
-
+let myList=store.get("list",[]);
 let cache={}, heroItems=[], heroIdx=0, heroTimer=null, cur=null, curEp=1, curGenre="All", browseGenre="All";
 
 const FALLBACK=[
@@ -184,13 +195,13 @@ const FALLBACK=[
  {id:11,title:"Chainsaw Man",score:8.5,year:2022,eps:12,genres:["Action"],img:"",banner:"",desc:"Denji and his chainsaw devil Pochita.",c:"#c0392b,#f39c12"},
  {id:12,title:"Spirited Away",score:8.6,year:2001,eps:1,genres:["Fantasy"],img:"",banner:"",desc:"Chihiro is trapped in the spirit world.",c:"#117a65,#f9e79f"}];
 
-
+const FIELDS=`id title{english romaji} coverImage{extraLarge large} bannerImage averageScore seasonYear episodes format genres description(asHtml:false) trailer{id site}`;
 function norm(m){return{id:m.id,title:(m.title&&(m.title.english||m.title.romaji))||"Unknown",
  img:m.coverImage?(m.coverImage.extraLarge||m.coverImage.large||""):"",banner:m.bannerImage||"",
  score:m.averageScore?+(m.averageScore/10).toFixed(1):0,year:m.seasonYear||"",eps:m.episodes||1,
  format:m.format||"TV",genres:m.genres||[],
  desc:(m.description||"").replace(/<[^>]+>/g,"").slice(0,420),
-
+ trailer:(m.trailer&&m.trailer.site==="youtube")?m.trailer.id:"",c:"#1a1a2e,#e94560"}}
 async function fetchT(url,opts,ms){
  const c=new AbortController();const h=setTimeout(()=>c.abort(),ms||9000);
  try{return await fetch(url,Object.assign({},opts||{},{signal:c.signal}))}
@@ -230,7 +241,7 @@ function normJikan(m){
   eps:m.episodes||1,format:(m.type||"TV").toUpperCase(),
   genres:(m.genres||[]).map(g=>g.name),
   desc:(m.synopsis||"").replace(/\s+/g," ").slice(0,420),
-  
+  trailer:(m.trailer&&m.trailer.youtube_id)||"",c:"#1a1a2e,#e94560"}}
 async function fetchJikan(kind,genre,search){
  let url;
  const gid=(genre&&genre!=="All")?JIKAN_GENRES[genre]:null;
@@ -255,7 +266,6 @@ function seasonNow(){const m=new Date().getMonth();return m<3?"WINTER":m<6?"SPRI
 function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function cardHTML(a){
  cache[a.id]=a;
-
  return `<div class="card" onclick="openDetail(${a.id})">
   <div class="poster" style="background:linear-gradient(160deg,${a.c||"#1a1a2e,#e94560"})">
    ${a.img?`<img loading="lazy" referrerpolicy="no-referrer" src="${esc(a.img)}" onerror="this.remove()">`:`<span class="pt">${esc(a.title)}</span>`}
@@ -306,7 +316,7 @@ async function loadHome(){
   if(!fresh){
    paintHome(FALLBACK,[...FALLBACK].sort((a,b)=>b.score-a.score),FALLBACK.slice(4,10));
    toast("Offline — showing sample data")}}
- }
+}
 
 let searchTimer=null;
 function debSearch(){clearTimeout(searchTimer);searchTimer=setTimeout(doSearch,450)}
@@ -328,16 +338,18 @@ function go(v){
  if(v==="list")renderList();
  if(v==="profile")renderProfile();
  if(v==="browse"&&!$("results").children.length)doSearch();
- if(v==="home")}
+}
 function renderList(){
  render($("mylist"),myList);
  $("listEmpty").style.display=myList.length?"none":"block"}
 function renderProfile(){
  $("stList").textContent=myList.length;
-}
+ $("stWatch").textContent="0";
+ $("stEp").textContent="0"}
 function clearData(){
- if(!confirm("Clear all data? Your list and progress will be removed."))return;
-}
+ if(!confirm("Clear all data? Your list will be removed."))return;
+ myList=[];store.set("list",myList);
+ renderProfile();toast("All data cleared")}
 function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");
  clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2400)}
 function inList(id){return myList.some(a=>a.id===id)}
