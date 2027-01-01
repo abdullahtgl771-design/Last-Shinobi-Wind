@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>YumeBox</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}
+body{background:#000;color:#fff;padding-bottom:78px;overflow-x:hidden}
+::-webkit-scrollbar{display:none}
+header{display:flex;justify-content:space-between;align-items:center;padding:16px;position:sticky;top:0;background:#000000e8;backdrop-filter:blur(8px);z-index:20}
+.logo{font-size:25px;font-weight:800;letter-spacing:-.5px}.logo b{color:#e94560}
+.hicons{font-size:19px;display:flex;gap:20px}
+.hero{margin:4px 16px 0;border-radius:22px;min-height:230px;position:relative;overflow:hidden;background:#161616;cursor:pointer}
+.hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.75}
+.hero .shade{position:absolute;inset:0;background:linear-gradient(transparent 25%,#000d)}
+.hero .hc{position:absolute;left:20px;right:20px;bottom:20px}
+.hero h1{font-size:29px;line-height:1.15;text-shadow:0 2px 12px #000}
+.hero p{opacity:.9;margin:7px 0 14px;font-size:13.5px}
+.btn{background:#fff;color:#000;border:0;padding:11px 24px;border-radius:99px;font-weight:800;font-size:14px;cursor:pointer}
+.btn.red{background:#e94560;color:#fff}.btn.dark{background:#1c1c1c;color:#fff}
+.dots{display:flex;gap:6px;justify-content:center;padding:12px}.dots i{width:7px;height:7px;border-radius:99px;background:#333}.dots i.on{background:#e94560;width:20px}
+.chips{display:flex;gap:8px;padding:6px 16px 14px;overflow-x:auto}
+.chip{background:#161616;padding:9px 17px;border-radius:99px;white-space:nowrap;font-size:13.5px;cursor:pointer;border:1px solid #222}
+.chip.on{background:#fff;color:#000;font-weight:800}
+h2{padding:10px 16px 12px;font-size:19px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:0 16px}
+.row{display:flex;gap:14px;padding:0 16px;overflow-x:auto}
+.row .card{flex:0 0 118px}
+.card{cursor:pointer;animation:fade .4s}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1}}
+.poster{aspect-ratio:2/3;border-radius:15px;position:relative;overflow:hidden;background:#161616;display:flex;align-items:flex-end;padding:10px}
+.poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.poster .pt{font-weight:800;font-size:14px;text-shadow:0 2px 8px #000;position:relative}
+.badge{position:absolute;top:8px;left:8px;background:#e94560;font-size:10px;padding:2px 7px;border-radius:6px;font-weight:800;z-index:2}
+.score{position:absolute;top:8px;right:8px;background:#000a;font-size:10.5px;padding:2px 7px;border-radius:6px;font-weight:700;z-index:2}
+.prog{position:absolute;left:0;bottom:0;height:4px;background:#e94560;z-index:2}
+.ct{font-size:13px;font-weight:600;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm{font-size:11px;color:#999;margin-top:2px}
+nav{position:fixed;bottom:0;left:0;right:0;background:#0a0a0af2;border-top:1px solid #1c1c1c;display:flex;justify-content:space-around;padding:11px 0 14px;font-size:11px;color:#888;z-index:30}
+nav div{text-align:center;cursor:pointer;min-width:64px}nav .ic{font-size:20px;display:block;margin-bottom:2px}
+nav div.on{color:#fff;font-weight:700}
+.view{display:none}.view.on{display:block}
+.search{margin:6px 16px 14px;background:#161616;border:1px solid #242424;border-radius:14px;display:flex;align-items:center;padding:0 14px}
+.search input{flex:1;background:none;border:0;outline:0;color:#fff;padding:15px 10px;font-size:15px}
+.empty{text-align:center;color:#888;padding:60px 30px;line-height:1.6}
+.skel{aspect-ratio:2/3;border-radius:15px;background:linear-gradient(100deg,#141414 40%,#202020 50%,#141414 60%);background-size:200% 100%;animation:sh 1.2s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+/* details + player */
+#detail{position:fixed;inset:0;background:#000;z-index:50;overflow-y:auto;display:none;padding-bottom:40px}
+#detail.on{display:block}
+.player{position:relative;aspect-ratio:16/9;background:#0d0d1a;overflow:hidden}
+.player video,.player iframe{width:100%;height:100%;border:0;display:block;background:#000}
+.player .bannerimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55}
+.ptop{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:14px 16px;background:linear-gradient(#000b,transparent);z-index:5;font-size:14px}
+.pcenter{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:46px;z-index:4}
+.pcenter .skip{font-size:15px;font-weight:700;text-shadow:0 2px 8px #000;cursor:pointer;padding:14px}
+.playbtn{width:66px;height:66px;border-radius:50%;background:#ffffffe8;color:#000;display:flex;align-items:center;justify-content:center;font-size:27px;cursor:pointer}
+.pbottom{position:absolute;bottom:0;left:0;right:0;padding:12px 16px 14px;background:linear-gradient(transparent,#000d);z-index:5}
+.bar{height:5px;background:#555;border-radius:99px;position:relative;cursor:pointer}
+.fill{width:0;height:100%;background:#fff;border-radius:99px;box-shadow:0 0 10px #ffffff88;position:relative}
+.fill:after{content:"";position:absolute;right:-6px;top:50%;transform:translateY(-50%);width:13px;height:13px;background:#fff;border-radius:50%;box-shadow:0 0 8px #fff}
+.times{display:flex;justify-content:space-between;font-size:12px;margin-top:7px;color:#ddd}
+.tools{display:flex;gap:18px;margin-top:10px;font-size:13px;align-items:center}.tools span{cursor:pointer}
+.info{padding:18px 16px 4px}.info h1{font-size:22px;line-height:1.2}
+.meta{color:#999;font-size:13px;margin:8px 0}.desc{color:#ccc;font-size:14px;line-height:1.55}
+.gchips{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
+.gchip{background:#1a1a2e;color:#cdd6ff;font-size:11.5px;padding:5px 11px;border-radius:99px}
+.actions{display:flex;gap:10px;margin:16px 0 4px}.actions .btn{flex:1;padding:13px 0;border-radius:13px}
+.eps{display:grid;grid-template-columns:repeat(6,1fr);gap:9px;padding:0 16px}
+.ep{background:#161616;text-align:center;padding:13px 0;border-radius:10px;font-size:14px;cursor:pointer}
+.ep.on{background:#e94560;font-weight:800}.ep.done{color:#e94560}
+.addlink{margin:16px;background:#111;border:1px dashed #333;border-radius:14px;padding:16px}
+.addlink p{font-size:13.5px;color:#bbb;line-height:1.5;margin-bottom:12px}
+.addlink input{width:100%;background:#000;border:1px solid #2a2a2a;border-radius:10px;color:#fff;padding:13px;font-size:13px;outline:0;margin-bottom:10px}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);background:#fff;color:#000;padding:11px 20px;border-radius:99px;font-weight:700;font-size:13.5px;opacity:0;transition:.3s;z-index:99;pointer-events:none;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%)}
+.profile{padding:10px 16px}.avatar{width:78px;height:78px;border-radius:50%;background:linear-gradient(140deg,#16213e,#e94560);display:flex;align-items:center;justify-content:center;font-size:34px;margin:14px auto 10px}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin:22px 0}
+.stat{background:#121212;border-radius:16px;padding:18px 6px;text-align:center}.stat b{font-size:23px;display:block}.stat span{font-size:11.5px;color:#999}
+.menurow{background:#121212;border-radius:14px;padding:16px;margin-bottom:10px;display:flex;justify-content:space-between;font-size:14.5px;cursor:pointer}
+</style></head><body>
+
+<div id="view-home" class="view on">
+  <header><div class="logo">Yume<b>Box</b></div><div class="hicons"><span onclick="go('browse')">🔍</span><span onclick="go('profile')">👤</span></div></header>
+  <div class="hero" id="hero"></div><div class="dots" id="dots"></div>
+  <div class="chips" id="chips"></div>
+  <div id="continueWrap"></div>
+  <h2>🔥 Trending Now</h2><div class="grid" id="trending"></div>
+  <h2>⭐ Top Rated</h2><div class="row" id="toprated"></div>
+  <h2>🆕 This Season</h2><div class="grid" id="season"></div>
+</div>
+
+<div id="view-browse" class="view">
+  <header><div class="logo">Browse</div><div class="hicons"><span onclick="go('profile')">👤</span></div></header>
+  <div class="search">🔍<input id="q" placeholder="Anime khujo... (Naruto, Frieren)" oninput="debSearch()"></div>
+  <div class="chips" id="gchips"></div>
+  <div class="grid" id="results"></div>
+  <div class="empty" id="browseEmpty" style="display:none">Kichu pawa gelo na dost 😅<br>Onno nam diye try koro</div>
+</div>
+
+<div id="view-list" class="view">
+  <header><div class="logo">My <b>List</b></div></header>
+  <div class="grid" id="mylist"></div>
+  <div class="empty" id="listEmpty">List khali dost 📭<br>Anime-er details theke ♥ My List chap dao</div>
+</div>
+
+<div id="view-profile" class="view">
+  <header><div class="logo">Profile</div></header>
+  <div class="profile">
+    <div class="avatar">🌙</div>
+    <div style="text-align:center;font-weight:800;font-size:18px">Abdullah</div>
+    <div style="text-align:center;color:#888;font-size:13px;margin-top:3px">YumeBox member</div>
+    <div class="stats">
+      <div class="stat"><b id="stList">0</b><span>My List</span></div>
+      <div class="stat"><b id="stWatch">0</b><span>Watching</span></div>
+      <div class="stat"><b id="stEp">0</b><span>Episodes</span></div>
+    </div>
+    <div class="menurow" onclick="go('list')"><span>♥ &nbsp;My List</span><span>›</span></div>
+    <div class="menurow" onclick="toast('Shighroi asche dost ✨')"><span>⬇ &nbsp;Downloads</span><span>›</span></div>
+    <div class="menurow" onclick="toast('YumeBox v1.0 — Abdullah-r app 🌙')"><span>ℹ &nbsp;About YumeBox</span><span>›</span></div>
+    <div class="menurow" onclick="clearData()"><span style="color:#e94560">🗑 &nbsp;Sob data muche felo</span><span>›</span></div>
+  </div>
+</div>
+
+<div id="detail"></div>
+<div class="toast" id="toast"></div>
+
+<nav>
+  <div id="nav-home" class="on" onclick="go('home')"><span class="ic">⌂</span>Home</div>
+  <div id="nav-browse" onclick="go('browse')"><span class="ic">▦</span>Browse</div>
+  <div id="nav-list" onclick="go('list')"><span class="ic">♥</span>My List</div>
+  <div id="nav-profile" onclick="go('profile')"><span class="ic">👤</span>Profile</div>
+</nav>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{return JSON.parse(localStorage.getItem("yume_"+k))??d}catch(e){return d}},
+             set(k,v){try{localStorage.setItem("yume_"+k,JSON.stringify(v))}catch(e){}}};
+let myList=store.get("list",[]), progress=store.get("progress",{}), links=store.get("links",{});
+let cache={}, heroItems=[], heroIdx=0, heroTimer=null, cur=null, curEp=1, curGenre="All", browseGenre="All";
+
+const FALLBACK=[
+ {id:1,title:"Jujutsu Kaisen",score:8.6,year:2020,eps:24,genres:["Action"],img:"",banner:"",desc:"Yuji Itadori cursed finger kheye Sukuna-r host hoye jay.",c:"#1a1a2e,#e94560"},
+ {id:2,title:"Demon Slayer",score:8.7,year:2019,eps:26,genres:["Action"],img:"",banner:"",desc:"Tanjiro bon-ke manush banate demon shikar kore.",c:"#0f3460,#e94560"},
+ {id:3,title:"One Piece",score:8.9,year:1999,eps:1100,genres:["Adventure"],img:"",banner:"",desc:"Luffy-r pirate king howar jatra.",c:"#f39c12,#e74c3c"},
+ {id:4,title:"Frieren",score:9.1,year:2023,eps:28,genres:["Fantasy"],img:"",banner:"",desc:"Elf mage Frieren-er manush bojhar golpo.",c:"#16a085,#a3e4d7"},
+ {id:5,title:"Solo Leveling",score:8.6,year:2024,eps:12,genres:["Action"],img:"",banner:"",desc:"Durbol hunter theke sobcheye shoktishali.",c:"#4a235a,#9b59b6"},
+ {id:6,title:"Your Name",score:8.9,year:2016,eps:1,genres:["Romance"],img:"",banner:"",desc:"Duijon oporichito-r shorir bodol hoye jay.",c:"#2e86c1,#f5b7b1"},
+ {id:7,title:"Spy x Family",score:8.5,year:2022,eps:25,genres:["Comedy"],img:"",banner:"",desc:"Spy, assassin ar telepath — ekta nakol poribar.",c:"#27ae60,#f9e79f"},
+ {id:8,title:"Attack on Titan",score:9.0,year:2013,eps:89,genres:["Drama"],img:"",banner:"",desc:"Titan-der theke bachte manush-er lorai.",c:"#2c3e50,#95a5a6"},
+ {id:9,title:"Naruto",score:8.4,year:2002,eps:220,genres:["Action"],img:"",banner:"",desc:"Naruto-r Hokage howar sopno.",c:"#e67e22,#f1c40f"},
+ {id:10,title:"Death Note",score:9.0,year:2006,eps:37,genres:["Thriller"],img:"",banner:"",desc:"Ekta notebook, jekhane nam likhle manush more.",c:"#111111,#666666"},
+ {id:11,title:"Chainsaw Man",score:8.5,year:2022,eps:12,genres:["Action"],img:"",banner:"",desc:"Denji ar tar chainsaw devil Pochita.",c:"#c0392b,#f39c12"},
+ {id:12,title:"Spirited Away",score:8.6,year:2001,eps:1,genres:["Fantasy"],img:"",banner:"",desc:"Chihiro spirit world-e atke jay.",c:"#117a65,#f9e79f"}];
+
+const FIELDS=`id title{english romaji} coverImage{extraLarge large} bannerImage averageScore seasonYear episodes format genres description(asHtml:false) trailer{id site}`;
+function norm(m){return{id:m.id,title:(m.title&&(m.title.english||m.title.romaji))||"Unknown",
+ img:m.coverImage?(m.coverImage.extraLarge||m.coverImage.large||""):"",banner:m.bannerImage||"",
+ score:m.averageScore?+(m.averageScore/10).toFixed(1):0,year:m.seasonYear||"",eps:m.episodes||1,
+ format:m.format||"TV",genres:m.genres||[],
+ desc:(m.description||"").replace(/<[^>]+>/g,"").slice(0,420),
+ trailer:(m.trailer&&m.trailer.site==="youtube")?m.trailer.id:"",c:"#1a1a2e,#e94560"}}
+async function anilist(query,vars){
+ const r=await fetch("https://graphql.anilist.co",{method:"POST",
+  headers:{"Content-Type":"application/json","Accept":"application/json"},
+  body:JSON.stringify({query,variables:vars||{}})});
+ if(!r.ok)throw new Error(r.status);
+ const j=await r.json();return j.data}
+async function fetchList(kind,genre,search){
+ const sorts={trending:"TRENDING_DESC",top:"SCORE_DESC",season:"POPULARITY_DESC"};
+ let args=`type:ANIME,sort:${sorts[kind]||"TRENDING_DESC"},isAdult:false`;
+ if(kind==="season")args+=`,season:${seasonNow()},seasonYear:${new Date().getFullYear()}`;
+ if(genre&&genre!=="All")args+=`,genre:"${genre}"`;
+ if(search)args+=`,search:$s`;
+ const q=`query($s:String){Page(page:1,perPage:24){media(${args}){${FIELDS}}}}`;
+ const d=await anilist(q,search?{s:search}:null);
+ return d.Page.media.map(norm)}
+function seasonNow(){const m=new Date().getMonth();return m<3?"WINTER":m<6?"SPRING":m<9?"SUMMER":"FALL"}
+
+function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function cardHTML(a){
+ cache[a.id]=a;
+ const p=progress[a.id];const pct=p&&p.dur?Math.min(100,p.t/p.dur*100):0;
+ return `<div class="card" onclick="openDetail(${a.id})">
+  <div class="poster" style="background:linear-gradient(160deg,${a.c||"#1a1a2e,#e94560"})">
+   ${a.img?`<img loading="lazy" src="${esc(a.img)}" onerror="this.remove()">`:`<span class="pt">${esc(a.title)}</span>`}
+   <span class="badge">${a.format==="MOVIE"?"MOVIE":"HD"}</span>
+   ${a.score?`<span class="score">★ ${a.score}</span>`:""}
+   ${pct?`<div class="prog" style="width:${pct}%"></div>`:""}
+  </div><div class="ct">${esc(a.title)}</div>
+  <div class="cm">${a.year||""} · ${a.genres[0]||"Anime"} · ${a.eps} ep</div></div>`}
+function skeletons(el,n){el.innerHTML=Array.from({length:n},()=>'<div><div class="skel"></div></div>').join("")}
+function render(el,items){el.innerHTML=items.map(cardHTML).join("")}
+
+const GENRES=["All","Action","Adventure","Comedy","Drama","Fantasy","Romance","Sci-Fi","Slice of Life","Thriller"];
+function buildChips(){
+ $("chips").innerHTML=GENRES.map(g=>`<span class="chip${g===curGenre?" on":""}" onclick="setGenre('${g}')">${g}</span>`).join("");
+ $("gchips").innerHTML=GENRES.map(g=>`<span class="chip${g===browseGenre?" on":""}" onclick="setBrowseGenre('${g}')">${g}</span>`).join("")}
+async function setGenre(g){curGenre=g;buildChips();skeletons($("trending"),9);
+ try{render($("trending"),await fetchList("trending",g))}catch(e){render($("trending"),FALLBACK.filter(a=>g==="All"||a.genres.includes(g)))}}
+async function setBrowseGenre(g){browseGenre=g;buildChips();doSearch()}
+
+function renderHero(){
+ if(!heroItems.length)return;
+ const a=heroItems[heroIdx%heroItems.length];cache[a.id]=a;
+ $("hero").innerHTML=`${a.banner||a.img?`<img src="${esc(a.banner||a.img)}" onerror="this.remove()">`:""}
+  <div class="shade"></div><div class="hc"><h1>${esc(a.title)}</h1>
+  <p>★ ${a.score||"-"} · ${esc(a.genres.slice(0,2).join(" · "))} · ${a.eps} episode</p>
+  <button class="btn" onclick="event.stopPropagation();openDetail(${a.id})">▶ Watch Now</button></div>`;
+ $("hero").onclick=()=>openDetail(a.id);
+ $("dots").innerHTML=heroItems.map((_,i)=>`<i class="${i===heroIdx%heroItems.length?"on":""}"></i>`).join("")}
+function startHero(){clearInterval(heroTimer);heroTimer=setInterval(()=>{heroIdx++;renderHero()},5000)}
+
+function renderContinue(){
+ const ids=Object.keys(progress).filter(id=>progress[id].t>5);
+ if(!ids.length){$("continueWrap").innerHTML="";return}
+ const items=ids.map(id=>cache[id]||myList.find(a=>a.id==id)||FALLBACK.find(a=>a.id==id)).filter(Boolean);
+ if(!items.length){$("continueWrap").innerHTML="";return}
+ $("continueWrap").innerHTML=`<h2>▶ Continue Watching</h2><div class="row">${items.map(cardHTML).join("")}</div>`}
+
+async function loadHome(){
+ buildChips();skeletons($("trending"),9);skeletons($("season"),6);
+ try{
+  const [tr,top,se]=await Promise.all([fetchList("trending"),fetchList("top"),fetchList("season")]);
+  heroItems=tr.slice(0,5);renderHero();startHero();
+  render($("trending"),tr);render($("toprated"),top);render($("season"),se);
+ }catch(e){
+  heroItems=FALLBACK.slice(0,5);renderHero();startHero();
+  render($("trending"),FALLBACK);render($("toprated"),[...FALLBACK].sort((a,b)=>b.score-a.score));
+  render($("season"),FALLBACK.slice(4,10));
+  toast("Offline mode — sample data dekhacche 📴")}
+ renderContinue()}
+
+let searchTimer=null;
+function debSearch(){clearTimeout(searchTimer);searchTimer=setTimeout(doSearch,450)}
+async function doSearch(){
+ const q=$("q").value.trim();skeletons($("results"),9);$("browseEmpty").style.display="none";
+ try{
+  const items=await fetchList("trending",browseGenre,q||null);
+  render($("results"),items);
+  $("browseEmpty").style.display=items.length?"none":"block";
+ }catch(e){
+  const items=FALLBACK.filter(a=>(!q||a.title.toLowerCase().includes(q.toLowerCase()))&&(browseGenre==="All"||a.genres.includes(browseGenre)));
+  render($("results"),items);$("browseEmpty").style.display=items.length?"none":"block"}}
+
+function go(v){
+ ["home","browse","list","profile"].forEach(x=>{
+  $("view-"+x).classList.toggle("on",x===v);
+  $("nav-"+x).classList.toggle("on",x===v)});
+ window.scrollTo(0,0);
+ if(v==="list")renderList();
+ if(v==="profile")renderProfile();
+ if(v==="browse"&&!$("results").children.length)doSearch();
+ if(v==="home")renderContinue()}
+function renderList(){
+ render($("mylist"),myList);
+ $("listEmpty").style.display=myList.length?"none":"block"}
+function renderProfile(){
+ $("stList").textContent=myList.length;
+ $("stWatch").textContent=Object.keys(progress).length;
+ $("stEp").textContent=Object.values(progress).reduce((s,p)=>s+(p.ep||1),0)}
+function clearData(){
+ if(!confirm("Sob data muche felba? My List, progress sob jabe."))return;
+ myList=[];progress={};links={};
+ store.set("list",myList);store.set("progress",progress);store.set("links",links);
+ renderProfile();renderContinue();toast("Sob data muche fela hoise 🗑")}
+function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");
+ clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2400)}
+function inList(id){return myList.some(a=>a.id===id)}
+function toggleList(){
+ if(inList(cur.id)){myList=myList.filter(a=>a.id!==cur.id);toast("My List theke sorano hoise")}
+ else{myList.unshift(cur);toast("My List-e jog hoise ♥")}
+ store.set("list",myList);openDetail(cur.id,true)}
+
+function openDetail(id,keepEp){
+ cur=cache[id]||myList.find(a=>a.id===id)||FALLBACK.find(a=>a.id===id);
+ if(!cur)return;
+ if(!keepEp)curEp=(progress[id]&&progress[id].ep)||1;
+ const a=cur,total=Math.min(a.eps||1,200);
+ const link=links[a.id+"_"+curEp]||"";
+ const epsHTML=Array.from({length:total},(_,i)=>i+1).map(n=>
+  `<div class="ep${n===curEp?" on":""}${links[a.id+"_"+n]?" done":""}" onclick="setEp(${n})">${n}</div>`).join("");
+ $("detail").innerHTML=`
+ <div class="player" id="playerBox">
+  ${link?`<video id="vid" src="${esc(link)}" playsinline></video>`
+        :(a.banner||a.img)?`<img class="bannerimg" src="${esc(a.banner||a.img)}" onerror="this.remove()">`:""}
+  <div class="ptop"><span onclick="closeDetail()" style="cursor:pointer;font-size:20px">‹</span>
+   <span style="flex:1;margin-left:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.title)} — E${curEp}</span>
+   <span>CC &nbsp;⚙</span></div>
+  <div class="pcenter" id="pcenter">
+   <span class="skip" onclick="skip(-10)">↺ 10</span>
+   <div class="playbtn" id="playBtn" onclick="togglePlay()">▶</div>
+   <span class="skip" onclick="skip(10)">10 ↻</span></div>
+  <div class="pbottom">
+   <div class="bar" onclick="seekBar(event)"><div class="fill" id="fill"></div></div>
+   <div class="times"><span id="tcur">0:00</span><span id="tdur">--:--</span></div>
+   <div class="tools"><span onclick="nextEp()">⏭ Next</span><span>1080p</span>
+    <span onclick="cycleSpeed(this)">1.0x</span><span>Subtitle: EN</span>
+    <span style="margin-left:auto" onclick="goFull()">⛶ Full</span></div>
+  </div>
+ </div>
+ <div class="info"><h1>${esc(a.title)}</h1>
+  <div class="meta">★ ${a.score||"-"} · ${esc(a.genres.join(" · "))} · ${a.year||""} · ${a.eps} episode</div>
+  <div class="desc">${esc(a.desc||"Description nai.")}</div>
+  <div class="actions">
+   <button class="btn red" onclick="togglePlay()">▶ Play E${curEp}</button>
+   <button class="btn dark" onclick="toggleList()">${inList(a.id)?"♥ In List":"+ My List"}</button>
+   <button class="btn dark" onclick="shareTitle()">↗ Share</button>
+  </div></div>
+ ${link?"":`<div class="addlink">
+   <p>🎬 Ei episode-er video ekhono jog kora nai. Nijer video link (mp4) bosale ekhanei cholbe, progress-o mone thakbe. ${a.trailer?"Na hole trailer dekho.":""}</p>
+   <input id="linkInput" placeholder="https://.../video.mp4">
+   <button class="btn red" style="width:100%" onclick="saveLink()">Video link jog koro</button>
+   ${a.trailer?`<button class="btn dark" style="width:100%;margin-top:9px" onclick="playTrailer()">▶ Trailer dekho</button>`:""}
+ </div>`}
+ <h2>Episodes</h2><div class="eps">${epsHTML}</div>`;
+ $("detail").classList.add("on");$("detail").scrollTop=0;
+ const v=$("vid");
+ if(v){v.addEventListener("timeupdate",onTime);v.addEventListener("loadedmetadata",()=>{
+   const p=progress[a.id];if(p&&p.ep===curEp&&p.t>5&&p.t<v.duration-10)v.currentTime=p.t;onTime()});
+  v.addEventListener("play",()=>$("playBtn").textContent="⏸");
+  v.addEventListener("pause",()=>$("playBtn").textContent="▶");
+  v.addEventListener("ended",()=>{toast("Episode sesh 🎉");nextEp()})}}
+function closeDetail(){const v=$("vid");if(v)v.pause();$("detail").classList.remove("on");renderContinue()}
+function setEp(n){curEp=n;openDetail(cur.id,true)}
+function nextEp(){if(curEp<(cur.eps||1)){curEp++;openDetail(cur.id,true)}else toast("Last episode dost 🏁")}
+function fmt(s){if(!isFinite(s))return"--:--";s=Math.floor(s);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+function onTime(){const v=$("vid");if(!v)return;
+ $("fill").style.width=(v.duration?v.currentTime/v.duration*100:0)+"%";
+ $("tcur").textContent=fmt(v.currentTime);$("tdur").textContent=fmt(v.duration);
+ progress[cur.id]={t:v.currentTime,dur:v.duration||0,ep:curEp};store.set("progress",progress)}
+function togglePlay(){const v=$("vid");
+ if(!v){toast("Age nijer video link jog koro 🎬");return}
+ v.paused?v.play():v.pause()}
+function skip(s){const v=$("vid");if(v)v.currentTime=Math.max(0,v.currentTime+s)}
+function seekBar(e){const v=$("vid");if(!v||!v.duration)return;
+ const r=e.currentTarget.getBoundingClientRect();v.currentTime=(e.clientX-r.left)/r.width*v.duration}
+function cycleSpeed(el){const v=$("vid");const rates=[1,1.25,1.5,2,0.5];
+ const cur2=v?v.playbackRate:1;const nx=rates[(rates.indexOf(cur2)+1)%rates.length];
+ if(v)v.playbackRate=nx;el.textContent=nx.toFixed(2).replace(/0$/,"")+"x"}
+function goFull(){const b=$("playerBox");
+ if(b.requestFullscreen)b.requestFullscreen();else toast("Fullscreen support nai")}
+function saveLink(){const u=$("linkInput").value.trim();
+ if(!/^https?:\/\//.test(u)){toast("Thik link dao dost 🔗");return}
+ links[cur.id+"_"+curEp]=u;store.set("links",links);toast("Video jog hoise ✅");openDetail(cur.id,true)}
+function playTrailer(){const b=$("playerBox");
+ b.innerHTML=`<iframe src="https://www.youtube.com/embed/${esc(cur.trailer)}?autoplay=1&rel=0" allow="autoplay;fullscreen" allowfullscreen></iframe>
+ <div class="ptop"><span onclick="openDetail(${cur.id},true)" style="cursor:pointer;font-size:20px">‹</span><span>Trailer</span><span></span></div>`}
+function shareTitle(){const text="YumeBox-e "+cur.title+" dekhtesi 🌙";
+ if(navigator.share)navigator.share({title:"YumeBox",text}).catch(()=>{});
+ else toast(text)}
+window.__yumeBack=function(){
+ if($("detail").classList.contains("on")){closeDetail();return"handled"}
+ if(!$("view-home").classList.contains("on")){go("home");return"handled"}
+ return"exit"};
+loadHome();
+</script>
+</body></html>
