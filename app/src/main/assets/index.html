@@ -258,15 +258,96 @@ async function fetchJikan(kind,genre,search){
  (j.data||[]).forEach(m=>{if(m&&m.mal_id&&!seen[m.mal_id]){seen[m.mal_id]=1;items.push(normJikan(m))}});
  if(!items.length)throw new Error("Jikan no items");
  return items}
+/* AnimeSavi public read-only catalogue integration. */
+const ANIMESAVI_BASE="https://yqeurpyiejesyikcpmdy.supabase.co/functions/v1/api-hub";
+let animeSaviCatalog=null, animeSaviCatalogPromise=null;
+function normAnimeSavi(m){
+ const release=m.release||{}, rating=m.rating||{};
+ const rawScore=Number(m.average_score??m.score??rating.score??rating.average??0)||0;
+ const eps=Number(m.episode_count??m.episodes_count??m.total_episodes??(typeof m.episodes==="number"?m.episodes:0))||1;
+ return{id:String(m.id),title:m.title||"Unknown",img:m.poster_url||"",banner:m.banner_url||"",
+  score:rawScore>10?+(rawScore/10).toFixed(1):rawScore,year:release.year||m.year||"",eps,
+  format:String(m.format||"series").toLowerCase()==="movie"?"MOVIE":"TV",
+  genres:Array.isArray(m.genres)?m.genres:[],
+  desc:String(m.description||"").replace(/<[^>]+>/g,"").slice(0,420),
+  trailer:"",releaseStatus:release.status||"",languages:m.languages||{},
+  source:"AnimeSavi",c:"#1a1a2e,#e94560"};
+}
+async function animeSaviJson(path){
+ const r=await fetchT(ANIMESAVI_BASE+path,{headers:{Accept:"application/json"}},15000);
+ if(!r.ok)throw new Error("AnimeSavi API "+r.status);
+ const j=await r.json();
+ if(!j||typeof j!=="object"||j.error)throw new Error(j&&j.error?j.error.message:"Invalid AnimeSavi response");
+ return j;
+}
+async function fetchAnimeSaviCatalog(){
+ if(animeSaviCatalog)return animeSaviCatalog;
+ if(animeSaviCatalogPromise)return animeSaviCatalogPromise;
+ animeSaviCatalogPromise=(async()=>{
+  const rows=[];let cursor=null;
+  for(let pageNo=0;pageNo<500;pageNo++){
+   const qs="?limit=200"+(cursor?"&cursor="+encodeURIComponent(cursor):"");
+   const page=await animeSaviJson("/v1/catalog/anime"+qs);
+   if(!Array.isArray(page.data)||!page.page)throw new Error("AnimeSavi catalogue page is incomplete");
+   rows.push(...page.data.map(normAnimeSavi));
+   if(!page.page.has_more)break;
+   if(!page.page.next_cursor)throw new Error("AnimeSavi next_cursor is missing");
+   cursor=page.page.next_cursor;
+   if(pageNo===499)throw new Error("AnimeSavi catalogue exceeded pagination safety limit");
+  }
+  if(!rows.length)throw new Error("AnimeSavi catalogue is empty");
+  animeSaviCatalog=rows;rows.forEach(a=>cache[a.id]=a);return rows;
+ })();
+ try{return await animeSaviCatalogPromise}finally{animeSaviCatalogPromise=null}
+}
 async function fetchList(kind,genre,search){
- try{return await fetchAniList(kind,genre,search)}
- catch(e){return await fetchJikan(kind,genre,search)}}
+ const all=await fetchAnimeSaviCatalog();
+ let items=all.filter(a=>(!genre||genre==="All"||a.genres.includes(genre))&&
+  (!search||a.title.toLowerCase().includes(search.toLowerCase())||
+   a.genres.some(g=>g.toLowerCase().includes(search.toLowerCase()))));
+ if(kind==="top")items.sort((a,b)=>(b.score||0)-(a.score||0));
+ else if(kind==="season"){
+  const year=new Date().getFullYear();items=items.filter(a=>Number(a.year)===year);
+  items.sort((a,b)=>(b.score||0)-(a.score||0));
+ }else items.sort((a,b)=>String(b.year||"").localeCompare(String(a.year||"")));
+ return items.slice(0,24);
+}
+async function loadAnimeSaviDetails(id){
+ try{
+  const result=await animeSaviJson("/v1/anime/"+encodeURIComponent(id));
+  const root=result.data||result;
+  const seasons=Array.isArray(result.seasons)?result.seasons:
+   (Array.isArray(root.seasons)?root.seasons:
+    (Array.isArray(root.anime&&root.anime.seasons)?root.anime.seasons:[]));
+  const episodes=[];
+  seasons.forEach(season=>(Array.isArray(season.episodes)?season.episodes:[])
+   .forEach(ep=>episodes.push(ep)));
+  if(episodes.length){
+   const grid=$("episodesGrid");
+   if(grid)grid.innerHTML=episodes.map((ep,i)=>{
+    const n=Number(ep.episode_number||ep.number||i+1);
+    return '<div class="ep" onclick="selectAnimeSaviEpisode('+i+')" title="'+esc(ep.title||("Episode "+n))+'">'+n+'</div>';
+   }).join("");
+   $("episodesHeading").textContent="Episodes · "+episodes.length;
+   cur.eps=episodes.length;cur.animeSaviEpisodes=episodes;
+  }else if(result.complete===true||root.complete===true){
+   $("episodesHeading").textContent="Episodes · 0";
+   $("episodesGrid").innerHTML='<div class="empty">No published episodes</div>';
+  }
+ }catch(e){toast("Could not load AnimeSavi episodes")}
+}
+function selectAnimeSaviEpisode(index){
+ if(!cur||!cur.animeSaviEpisodes||!cur.animeSaviEpisodes[index])return;
+ curEp=index+1;
+ document.querySelectorAll("#episodesGrid .ep").forEach((el,i)=>el.classList.toggle("on",i===index));
+ toast("Episode "+curEp+" selected");
+}
 function seasonNow(){const m=new Date().getMonth();return m<3?"WINTER":m<6?"SPRING":m<9?"SUMMER":"FALL"}
 
 function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function cardHTML(a){
  cache[a.id]=a;
- return `<div class="card" onclick="openDetail(${a.id})">
+ return `<div class="card" onclick="openDetail('${esc(a.id)}')">
   <div class="poster" style="background:linear-gradient(160deg,${a.c||"#1a1a2e,#e94560"})">
    ${a.img?`<img loading="lazy" referrerpolicy="no-referrer" src="${esc(a.img)}" onerror="this.remove()">`:`<span class="pt">${esc(a.title)}</span>`}
    <span class="badge">${a.format==="MOVIE"?"MOVIE":"HD"}</span>
@@ -290,7 +371,7 @@ function renderHero(){
  $("hero").innerHTML=`${a.banner||a.img?`<img referrerpolicy="no-referrer" src="${esc(a.banner||a.img)}" onerror="this.remove()">`:""}
   <div class="shade"></div><div class="hc"><h1>${esc(a.title)}</h1>
   <p>${icon("star")} ${a.score||"-"} · ${esc(a.genres.slice(0,2).join(" · "))} · ${a.eps} episode</p>
-  <button class="btn" onclick="event.stopPropagation();openDetail(${a.id})">${icon("play")}Watch Now</button></div>`;
+  <button class="btn" onclick="event.stopPropagation();openDetail('${esc(a.id)}')">${icon("play")}Watch Now</button></div>`;
  $("hero").onclick=()=>openDetail(a.id);
  $("dots").innerHTML=heroItems.map((_,i)=>`<i class="${i===heroIdx%heroItems.length?"on":""}"></i>`).join("")}
 function startHero(){clearInterval(heroTimer);heroTimer=setInterval(()=>{heroIdx++;renderHero()},5000)}
@@ -378,8 +459,9 @@ function openDetail(id,keepEp){
    <button class="btn dark" onclick="toggleList()">${inList(a.id)?icon("check")+"In List":icon("plus")+"My List"}</button>
    <button class="btn dark" onclick="shareTitle()">${icon("share")}Share</button>
   </div></div>
- <h2>Episodes</h2><div class="eps">${epsHTML}</div>`;
+ <h2 id="episodesHeading">Episodes</h2><div class="eps" id="episodesGrid">${epsHTML}</div>`;
  $("detail").classList.add("on");$("detail").scrollTop=0;
+ if(a.source==="AnimeSavi")loadAnimeSaviDetails(a.id);
 }
 function closeDetail(){$("detail").classList.remove("on")}
 function setEp(n){curEp=n;openDetail(cur.id,true)}
