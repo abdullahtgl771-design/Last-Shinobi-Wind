@@ -307,7 +307,8 @@ async function fetchList(kind,genre,search){
    a.genres.some(g=>g.toLowerCase().includes(search.toLowerCase()))));
  if(kind==="top")items.sort((a,b)=>(b.score||0)-(a.score||0));
  else if(kind==="season"){
-  const year=new Date().getFullYear();items=items.filter(a=>Number(a.year)===year);
+  const ongoing=items.filter(a=>String(a.releaseStatus).toLowerCase()==="ongoing");
+  if(ongoing.length)items=ongoing;
   items.sort((a,b)=>(b.score||0)-(a.score||0));
  }else items.sort((a,b)=>String(b.year||"").localeCompare(String(a.year||"")));
  return items.slice(0,24);
@@ -329,7 +330,7 @@ async function loadAnimeSaviDetails(id){
     return '<div class="ep" onclick="selectAnimeSaviEpisode('+i+')" title="'+esc(ep.title||("Episode "+n))+'">'+n+'</div>';
    }).join("");
    $("episodesHeading").textContent="Episodes · "+episodes.length;
-   cur.eps=episodes.length;cur.animeSaviEpisodes=episodes;
+   cur.eps=episodes.length;cur.animeSaviEpisodes=episodes;\n   const meta=$("animeMeta");if(meta)meta.textContent=(cur.score||"-")+" · "+cur.genres.join(" · ")+" · "+(cur.year||"")+" · "+episodes.length+" episode";
   }else if(result.complete===true||root.complete===true){
    $("episodesHeading").textContent="Episodes · 0";
    $("episodesGrid").innerHTML='<div class="empty">No published episodes</div>';
@@ -381,7 +382,7 @@ function paintHome(tr,top,se){
  render($("trending"),tr);render($("toprated"),top);render($("season"),se)}
 async function loadHome(){
  buildChips();
- const cached=store.get("homecache",null);
+ const cached=store.get("animesavi_homecache",null);
  const fresh=cached&&cached.tr&&cached.tr.length&&(Date.now()-cached.ts<12*3600*1000);
  if(fresh){paintHome(cached.tr,cached.top||cached.tr,cached.se||cached.tr)}
  else{skeletons($("trending"),9);skeletons($("season"),6)}
@@ -392,7 +393,7 @@ async function loadHome(){
   const top=res[1].status==="fulfilled"?res[1].value:tr;
   const se=res[2].status==="fulfilled"?res[2].value:tr;
   paintHome(tr,top,se);
-  store.set("homecache",{tr:tr,top:top,se:se,ts:Date.now()});
+  store.set("animesavi_homecache",{tr:tr,top:top,se:se,ts:Date.now()});
  }catch(e){
   if(!fresh){
    paintHome(FALLBACK,[...FALLBACK].sort((a,b)=>b.score-a.score),FALLBACK.slice(4,10));
@@ -452,7 +453,7 @@ function openDetail(id,keepEp){
    <span style="flex:1;margin-left:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.title)} — E${curEp}</span><span></span></div>
  </div>
  <div class="info"><h1>${esc(a.title)}</h1>
-  <div class="meta">${icon("star")} ${a.score||"-"} · ${esc(a.genres.join(" · "))} · ${a.year||""} · ${a.eps} episode</div>
+  <div class="meta" id="animeMeta">${icon("star")} ${a.score||"-"} · ${esc(a.genres.join(" · "))} · ${a.year||""} · ${a.eps||"—"} episode</div>
   <div class="desc">${esc(a.desc||"No description available.")}</div>
   <div class="actions">
    ${a.trailer?`<button class="btn red" onclick="playTrailer()">${icon("play")}Watch Trailer</button>`:""}
