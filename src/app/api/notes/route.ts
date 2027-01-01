@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { sql, ensureSchema, hasDb } from "@/lib/db";
-import { sha256 } from "@/lib/auth";
+import { sha256 } from "@/lib/tokens";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,7 +26,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Enter your name, or send anonymously." }, { status: 400 });
 
     const ip = (req.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim();
-    const ipHash = sha256(ip + (process.env.AUTH_SECRET || ""));
+    const ipHash = sha256("ip:" + ip);
     const now = Date.now();
     const recent = (bursts.get(ipHash) || []).filter((t) => now - t < 60_000);
     if (recent.length >= 5)

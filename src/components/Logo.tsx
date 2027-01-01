@@ -1,14 +1,19 @@
+export function MoonMark({ size = 34 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden>
+      <path d="M32.5 6.5a19 19 0 1 0 9 26.2A15.5 15.5 0 0 1 32.5 6.5Z"
+        stroke="#C4B5E8" strokeWidth="2.2" strokeLinejoin="round" />
+      <path d="M36 8l.9 2.6L39.5 11.5l-2.6.9L36 15l-.9-2.6-2.6-.9 2.6-.9L36 8Z" fill="#C9C9D1" />
+      <circle cx="41.5" cy="20" r="1.3" fill="#C4B5E8" />
+    </svg>
+  );
+}
+
 export default function Logo({ size = 30 }: { size?: number }) {
   return (
     <span className="inline-flex items-center gap-2.5">
-      <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden>
-        <rect x="2" y="2" width="44" height="44" rx="13" fill="#181818" stroke="#2c2c34" />
-        <path d="M14 15c3.5 2.2 6.8 3.2 10 3.2S30.5 17.2 34 15v18c-3.5 2.2-6.8 3.2-10 3.2S17.5 35.2 14 33V15Z"
-          stroke="#B8A9D9" strokeWidth="2.4" strokeLinejoin="round" />
-        <path d="M24 18.2v18" stroke="#C9C9D1" strokeWidth="2" strokeLinecap="round" />
-        <circle cx="34.5" cy="12.5" r="2.4" fill="#B8A9D9" />
-      </svg>
-      <span className="text-lg font-semibold tracking-tight text-mist">Whispr</span>
+      <MoonMark size={size} />
+      <span className="font-serif text-[22px] font-medium tracking-tight text-mist">Whispr</span>
     </span>
   );
 }

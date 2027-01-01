@@ -2,82 +2,94 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sql, ensureSchema, hasDb, RESERVED } from "@/lib/db";
-import Logo from "@/components/Logo";
 import NoteForm from "@/components/NoteForm";
+import Stars from "@/components/Stars";
+import Logo, { MoonMark } from "@/components/Logo";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 async function getPage(publicId: string) {
-  if (RESERVED.has(publicId.toLowerCase()) || !/^[A-Za-z0-9]{8,24}$/.test(publicId)) return null;
-  if (!hasDb()) return "no-db" as const;
+  if (!hasDb() || RESERVED.has(publicId.toLowerCase())) return null;
   await ensureSchema();
   const rows = await sql()`
-    SELECT u.display_name, p.welcome_message, p.is_enabled, p.incoming_enabled
-    FROM personal_pages p JOIN users u ON u.id = p.user_id
-    WHERE p.public_id = ${publicId}`;
+    SELECT public_id, display_name, welcome_message, is_enabled, incoming_enabled
+    FROM personal_pages WHERE public_id = ${publicId}`;
   return rows[0] || null;
 }
 
 export async function generateMetadata({ params }: { params: { publicId: string } }): Promise<Metadata> {
   const page = await getPage(params.publicId).catch(() => null);
-  if (!page || page === "no-db") return { title: "Whispr", robots: { index: false } };
+  const name = page?.display_name || "someone";
   return {
-    title: `Leave a note for ${page.display_name}`,
-    description: page.welcome_message || "Some words deserve a quiet place.",
+    title: `Leave a note for ${name}`,
+    description: "Some words deserve a quiet place. Leave a private note — anonymous or with your name.",
     robots: { index: false, follow: false },
   };
 }
 
 export default async function PublicPage({ params }: { params: { publicId: string } }) {
-  const page = await getPage(params.publicId).catch(() => null);
-  if (page === "no-db") {
+  if (RESERVED.has(params.publicId.toLowerCase())) notFound();
+
+  if (!hasDb()) {
     return (
-      <Shell>
-        <div className="card p-8 text-center">
-          <h1 className="font-serif text-2xl text-mist">Almost ready</h1>
+      <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-5">
+        <Stars />
+        <div className="card relative z-10 max-w-md p-8 text-center">
+          <div className="flex justify-center"><MoonMark size={44} /></div>
+          <h1 className="mt-5 font-serif text-2xl font-light text-mist">Almost <em className="text-lavender">ready.</em></h1>
           <p className="mt-3 text-sm leading-relaxed text-dim">
-            Whispr is still being set up. The database connection
-            (<code className="text-lavender">DATABASE_URL</code>) has not been configured yet.
+            The database is not connected yet. Once <code className="text-silver">DATABASE_URL</code> is
+            set in Vercel, this page will wake up.
           </p>
         </div>
-      </Shell>
+      </main>
     );
   }
+
+  const page = await getPage(params.publicId);
   if (!page) notFound();
+  const name = page.display_name || "Someone";
+  const resting = !page.is_enabled || !page.incoming_enabled;
 
-  const accepting = page.is_enabled && page.incoming_enabled;
   return (
-    <Shell>
-      <div className="mb-7 text-center">
-        <p className="text-[12px] uppercase tracking-[0.3em] text-lavender">A quiet note for</p>
-        <h1 className="mt-3 font-serif text-4xl text-mist">{page.display_name}</h1>
-        {page.welcome_message && (
-          <p className="mx-auto mt-3 max-w-md leading-relaxed text-dim">{page.welcome_message}</p>
-        )}
-      </div>
-      {accepting ? (
-        <NoteForm publicId={params.publicId} displayName={page.display_name} />
-      ) : (
-        <div className="card p-8 text-center">
-          <p className="font-serif text-xl text-mist">This page is resting.</p>
-          <p className="mt-2 text-sm text-dim">{page.display_name} is not accepting notes right now.</p>
+    <main className="relative flex min-h-screen flex-col overflow-hidden">
+      <Stars />
+      <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-6 sm:px-8">
+        <Link href="/" aria-label="Whispr home"><Logo /></Link>
+        <Link href="/#create" className="text-sm text-dim transition hover:text-lavender">Create yours</Link>
+      </header>
+
+      <section className="relative z-10 mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-5 pb-20 pt-6 sm:px-8">
+        <div className="animate-fade-up text-center">
+          <div className="flex justify-center"><span className="animate-drift"><MoonMark size={56} /></span></div>
+          <p className="eyebrow mt-7">A quiet note for</p>
+          <h1 className="mt-3 font-serif text-5xl font-light tracking-tight text-mist sm:text-6xl">
+            <em className="text-lavender">{name}</em>
+          </h1>
+          <p className="mx-auto mt-4 max-w-sm font-serif text-lg italic leading-relaxed text-dim">
+            {page.welcome_message || "Leave me a quiet note."}
+          </p>
         </div>
-      )}
-      <p className="mt-8 text-center text-sm text-dim">
-        Want your own quiet page?{" "}
-        <Link href="/signup" className="text-lavender hover:underline">Create Your Whispr</Link>
-      </p>
-    </Shell>
-  );
-}
 
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col px-5 py-8">
-      <div className="flex justify-center"><Link href="/"><Logo /></Link></div>
-      <div className="flex flex-1 flex-col justify-center py-10">{children}</div>
-      <p className="text-center text-[12px] text-dim/70">Some words deserve a quiet place.</p>
+        <div className="card animate-fade-up mt-10 p-6 sm:p-8" style={{ animationDelay: ".15s" }}>
+          {resting ? (
+            <div className="py-8 text-center">
+              <h2 className="font-serif text-2xl font-light text-mist">This page is <em className="text-lavender">resting.</em></h2>
+              <p className="mx-auto mt-3 max-w-xs text-sm leading-relaxed text-dim">
+                {name} is not accepting notes right now. Come back a little later.
+              </p>
+            </div>
+          ) : (
+            <NoteForm publicId={page.public_id} displayName={name} />
+          )}
+        </div>
+
+        <p className="animate-fade-up mt-8 text-center text-xs text-dim/70" style={{ animationDelay: ".25s" }}>
+          Want your own quiet place?{" "}
+          <Link href="/#create" className="text-lavender hover:underline">Create your Whispr</Link>
+          {" "}— no account needed.
+        </p>
+      </section>
     </main>
   );
 }
